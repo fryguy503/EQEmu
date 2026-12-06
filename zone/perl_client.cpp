@@ -22,6 +22,7 @@
 #include "zone/client.h"
 #include "zone/dialogue_window.h"
 #include "zone/dynamic_zone.h"
+#include "zone/fellowship.h"
 #include "zone/embperl.h"
 #include "zone/titles.h"
 
@@ -2533,6 +2534,66 @@ bool Perl_Client_TeleportRaidToPlayerByName(Client* self, std::string player_nam
 	return self->GotoPlayerRaid(player_name);
 }
 
+bool Perl_Client_FellowshipHasCamp(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp);
+}
+
+uint32 Perl_Client_GetFellowshipCampTypeID(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.camp_type_id : 0;
+}
+
+uint32 Perl_Client_GetFellowshipCampZoneID(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.zone_id : 0;
+}
+
+uint16 Perl_Client_GetFellowshipCampInstanceID(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.instance_id : 0;
+}
+
+float Perl_Client_GetFellowshipCampX(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.x : 0.0f;
+}
+
+float Perl_Client_GetFellowshipCampY(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.y : 0.0f;
+}
+
+float Perl_Client_GetFellowshipCampZ(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.z : 0.0f;
+}
+
+float Perl_Client_GetFellowshipCampHeading(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.heading : 0.0f;
+}
+
+uint32 Perl_Client_GetFellowshipCampExpiresAt(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.expires_at : 0;
+}
+
+std::string Perl_Client_GetFellowshipCampLocation(Client* self)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.location_label : "";
+}
+
 int Perl_Client_GetRecipeMadeCount(Client* self, uint32 recipe_id) // @categories Skills and Recipes
 {
 	return self->GetRecipeMadeCount(recipe_id);
@@ -3582,6 +3643,15 @@ void perl_register_client()
 	package.add("GetExpedition", &Perl_Client_GetExpedition);
 	package.add("GetExpeditionLockouts", (perl::reference(*)(Client*))&Perl_Client_GetExpeditionLockouts);
 	package.add("GetExpeditionLockouts", (perl::reference(*)(Client*, std::string))&Perl_Client_GetExpeditionLockouts);
+		package.add("GetFellowshipCampExpiresAt", &Perl_Client_GetFellowshipCampExpiresAt);
+		package.add("GetFellowshipCampHeading", &Perl_Client_GetFellowshipCampHeading);
+		package.add("GetFellowshipCampInstanceID", &Perl_Client_GetFellowshipCampInstanceID);
+		package.add("GetFellowshipCampLocation", &Perl_Client_GetFellowshipCampLocation);
+		package.add("GetFellowshipCampTypeID", &Perl_Client_GetFellowshipCampTypeID);
+		package.add("GetFellowshipCampX", &Perl_Client_GetFellowshipCampX);
+		package.add("GetFellowshipCampY", &Perl_Client_GetFellowshipCampY);
+		package.add("GetFellowshipCampZ", &Perl_Client_GetFellowshipCampZ);
+		package.add("GetFellowshipCampZoneID", &Perl_Client_GetFellowshipCampZoneID);
 	package.add("GetFace", &Perl_Client_GetFace);
 	package.add("GetFactionLevel", &Perl_Client_GetFactionLevel);
 	package.add("GetFeigned", &Perl_Client_GetFeigned);
@@ -3680,6 +3750,7 @@ void perl_register_client()
 	package.add("HasRecipeLearned", &Perl_Client_HasRecipeLearned);
 	package.add("HasSkill", &Perl_Client_HasSkill);
 	package.add("HasSpellScribed", &Perl_Client_HasSpellScribed);
+		package.add("FellowshipHasCamp", &Perl_Client_FellowshipHasCamp);
 	package.add("HasZoneFlag", &Perl_Client_HasZoneFlag);
 	package.add("Hungry", &Perl_Client_Hungry);
 	package.add("InZone", &Perl_Client_InZone);

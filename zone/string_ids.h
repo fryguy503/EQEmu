@@ -612,7 +612,41 @@
 #define TOGGLE_ON					13172	//Asking server to turn ON your incoming tells.
 #define TOGGLE_OFF					13173	//Asking server to turn OFF all incoming tells for you.
 #define DUEL_INPROGRESS				13251	//You have already accepted a duel with someone else cowardly dog.
+#define FELLOWSHIP_CREATED			4573	//You are now in a fellowship.
+#define FELLOWSHIP_TELL_SELF		4574	//You say to your fellowship, '%1'
+#define FELLOWSHIP_TELL				4585	//%1 tells the fellowship, %2 '%3'
+#define FELLOWSHIP_NOT_MEMBER		4590	//You are no longer in a fellowship.
+#define FELLOWSHIP_DISBANDED		4591	//Your fellowship has disbanded.
+#define FELLOWSHIP_LEFT				4592	//%1 has left the fellowship.
+#define FELLOWSHIP_CANNOT_ADD_COOLDOWN 6480	//Cannot add %1 to your fellowship for another %2 hours and %3 minutes because they have joined another fellowship too recently.
+#define FELLOWSHIP_JOIN_COOLDOWN	6481	//You cannot create or join a fellowship for another %1 hours and %2 minutes because you have joined another fellowship too recently.
+#define FELLOWSHIP_CAMP_NOT_ENOUGH	9196	//You do not have enough fellowship members in the zone to create the camp.
+#define FELLOWSHIP_ALREADY_IN		11010	//Target is already in a fellowship.
+#define FELLOWSHIP_FULL				11011	//Fellowship is full
+#define FELLOWSHIP_ALREADY_LEADER	11013	//That player is already the fellowship leader.
+#define FELLOWSHIP_NO_CAMPSITE		11017	//Your Fellowship does not have a campsite.
 #define OTHER_HIT_DOT				13327	//%1 has taken %2 damage from %3 by %4.
 #define GAIN_XP_BONUS				14541	//You gain experience (with a bonus)!
 #define GAIN_XP_PENALTY				14542	//You gain experience (with a penalty)!
+#define GAIN_FELLOWSHIP_XP_BONUS	14543	//You gain experience from fellowship shared experience!
+#define GAIN_XP_PERCENT				14544	//You gain experience! (%1)
+#define GAIN_GROUPXP_PERCENT		14545	//You gain party experience! (%1)
+#define GAIN_RAIDEXP_PERCENT		14546	//You gained raid experience! (%1)
+#define GAIN_GROUPXP_BONUS_PERCENT	14547	//You gain party experience (with a bonus)! (%1)
+#define GAIN_RAIDXP_BONUS_PERCENT	14548	//You gained raid experience (with a bonus)! (%1)
+#define GAIN_FELLOWSHIP_XP_BONUS_PERCENT 14549	//You gain experience from fellowship shared experience! (%1)
+#define GAIN_XP_AA_PERCENT			14550	//You gain experience (%1) and alternate advancement experience (%2)!
+#define GAIN_AA_PERCENT				14551	//You gain alternate advancement experience (%1)
+#define GAIN_FELLOWSHIP_AA_BONUS_PERCENT 14552	//You gain alternate advancement experience from fellowship shared experience (%1)
+#define GAIN_FELLOWSHIP_XP_AA_BONUS_PERCENT 14553	//You gain experience (%1) and alternate advancement experience from fellowship shared experience (%2)
+#define GAIN_XP_BONUS_PERCENT		14554	//You gain experience (with a bonus)! (%1)
+#define GAIN_XP_PENALTY_PERCENT		14555	//You gain experience (with a penalty)! (%1)
+#define GAIN_GROUPXP_PENALTY_PERCENT 14556	//You gain party experience (with a penalty)! (%1)
+#define GAIN_RAIDXP_PENALTY_PERCENT	14557	//You gained raid experience (with a penalty)! (%1)
+#define GAIN_GROUPXP_AA_PERCENT		14558	//You gain party experience (%1) and alternate advancement experience (%2)!
+#define GAIN_RAIDEXP_AA_PERCENT		14559	//You gained raid experience (%1) and alternate advancement experience (%2)!
+#define GAIN_XP_BONUS_AA_PERCENT	14560	//You gain experience (with a bonus) (%1) and alternate advancement experience (%2)!
+#define GAIN_GROUPXP_BONUS_AA_PERCENT 14561	//You gain party experience (with a bonus) (%1) and alternate advancement experience (%2)!
+#define GAIN_RAIDXP_BONUS_AA_PERCENT 14562	//You gained raid experience (with a bonus) (%1) and alternate advancement experience (%2)!
+#define REZ_REGAIN_PERCENT			14563	//You regain experience from resurrection. (%1)
 #define GENERIC_MISS				15041	//%1 missed %2

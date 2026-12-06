@@ -86,6 +86,7 @@ typedef enum {
 } EmuAppearance;
 
 namespace Chat {
+	constexpr uint16 Fellowship = 342;
 	const uint16 White       = 0;
 	const uint16 DimGray     = 1;
 	const uint16 Default     = 1;
@@ -959,6 +960,7 @@ enum ChatChannelNames : uint16
 	ChatChannel_GMSAY = 11,
 	ChatChannel_TellEcho = 14,
 	ChatChannel_Raid = 15,
+	ChatChannel_Fellowship = 21,
 
 	ChatChannel_UNKNOWN_Guild = 17,
 	ChatChannel_UNKNOWN_GMSAY = 18,

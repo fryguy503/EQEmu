@@ -32,6 +32,7 @@
 #include "common/repositories/character_pet_name_repository.h"
 #include "common/repositories/character_stats_record_repository.h"
 #include "common/repositories/criteria/content_filter_criteria.h"
+#include "common/repositories/fellowship_repository.h"
 #include "common/repositories/guild_tributes_repository.h"
 #include "common/repositories/tradeskill_recipe_entries_repository.h"
 #include "common/rulesys.h"
@@ -40,6 +41,8 @@
 #include "zone/dialogue_window.h"
 #include "zone/dynamic_zone.h"
 #include "zone/event_codes.h"
+#include "zone/fellowship.h"
+#include "zone/guild_banner_runtime.h"
 #include "zone/gm_commands/door_manipulation.h"
 #include "zone/gm_commands/object_manipulation.h"
 #include "zone/guild_mgr.h"
@@ -56,8 +59,10 @@
 
 #include "zlib.h"
 #include <cstdio>
+#include <algorithm>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <numbers>
 #include <set>
 
@@ -225,6 +230,8 @@ void MapOpcodes()
 	ConnectedOpcodes[OP_GMTrainSkill] = &Client::Handle_OP_GMTrainSkill;
 	ConnectedOpcodes[OP_GMZoneRequest] = &Client::Handle_OP_GMZoneRequest;
 	ConnectedOpcodes[OP_GMZoneRequest2] = &Client::Handle_OP_GMZoneRequest2;
+	ConnectedOpcodes[OP_FellowshipUpdate] = &Client::Handle_OP_FellowshipUpdate;
+	ConnectedOpcodes[OP_FellowshipCampRefresh] = &Client::Handle_OP_FellowshipCampRefresh;
 	ConnectedOpcodes[OP_GroundSpawn] = &Client::Handle_OP_CreateObject;
 	ConnectedOpcodes[OP_GroupAcknowledge] = &Client::Handle_OP_GroupAcknowledge;
 	ConnectedOpcodes[OP_GroupCancelInvite] = &Client::Handle_OP_GroupCancelInvite;
@@ -239,6 +246,12 @@ void MapOpcodes()
 	ConnectedOpcodes[OP_GroupRoles] = &Client::Handle_OP_GroupRoles;
 	ConnectedOpcodes[OP_GroupUpdate] = &Client::Handle_OP_GroupUpdate;
 	ConnectedOpcodes[OP_GuildBank] = &Client::Handle_OP_GuildBank;
+	ConnectedOpcodes[OP_GuildBannerKitRequest] = &Client::Handle_OP_GuildBannerKitRequest;
+	ConnectedOpcodes[OP_GuildBannerPlant] = &Client::Handle_OP_GuildBannerPlant;
+	ConnectedOpcodes[OP_GuildBannerRemove] = &Client::Handle_OP_GuildBannerRemove;
+	ConnectedOpcodes[OP_GuildBannerSave] = &Client::Handle_OP_GuildBannerSave;
+	ConnectedOpcodes[OP_GuildBannerStatusRequest] = &Client::Handle_OP_GuildBannerStatusRequest;
+	ConnectedOpcodes[OP_GuildOpenGuildWindow] = &Client::Handle_OP_GuildOpenGuildWindow;
 	ConnectedOpcodes[OP_GuildCreate] = &Client::Handle_OP_GuildCreate;
 	ConnectedOpcodes[OP_GuildDelete] = &Client::Handle_OP_GuildDelete;
 	ConnectedOpcodes[OP_GuildDemote] = &Client::Handle_OP_GuildDemote;
@@ -1128,6 +1141,7 @@ void Client::Handle_Connect_OP_ReqNewZone(const EQApplicationPacket *app)
 	NewZone_Struct* nz = (NewZone_Struct*)outapp->pBuffer;
 	memcpy(outapp->pBuffer, &zone->newzone_data, sizeof(NewZone_Struct));
 	strcpy(nz->char_name, m_pp.name);
+	nz->guild_banner_placement_policy = GuildBanners::GetZonePolicy();
 
 	// This was using FastQueuePacket and the packet was never getting sent...
 	// Not sure if this was timing....  but the NewZone was never logged until
@@ -7148,6 +7162,231 @@ void Client::Handle_OP_GroupAcknowledge(const EQApplicationPacket *app)
 	return;
 }
 
+enum class FellowshipClientAction : uint32 {
+	// RoF2 sends a fixed 0x434-byte body. These ids are from the client send path at 00669440-00669c4e.
+	CreateFellowship = 1,
+	UpdateMOTD = 2,
+	AcceptInvite = 3,
+	DestroyCampLegacy = 4,
+	InviteTarget = 5,
+	RemoveTarget = 6,
+	PromoteTarget = 7,
+	CreateCamp = 8,
+	DestroyCamp = 9,
+	LeaveFellowship = 10,
+	EndFellowship = 11,
+	ToggleExpSharing = 12
+};
+
+namespace {
+	constexpr size_t FellowshipActionTargetOffset = 4;
+	constexpr size_t FellowshipActionCampTypeOffset = 0x428;
+	constexpr size_t FellowshipActionMotDOffset = 0x14;
+	constexpr size_t FellowshipMaxClientMotDLength = 0x3ff;
+	constexpr uint32 FellowshipMaxEntityID = 65535;
+
+	uint32 ReadFellowshipActionDWord(const EQApplicationPacket* app, size_t offset)
+	{
+		if (!app || app->size < offset + sizeof(uint32)) {
+			return 0;
+		}
+
+		uint32 value = 0;
+		memcpy(&value, app->pBuffer + offset, sizeof(value));
+		return value;
+	}
+
+	uint32 ConvertFellowshipCampCategoryMask(uint32 category_mask)
+	{
+		if (category_mask == std::numeric_limits<uint32>::max() || category_mask == 0) {
+			return category_mask;
+		}
+
+		for (uint32 category_id = 1; category_id <= 7; ++category_id) {
+			if (category_mask == (1u << category_id)) {
+				return category_id;
+			}
+		}
+
+		return category_mask;
+	}
+
+	std::string ReadFellowshipActionString(const EQApplicationPacket* app, size_t offset, size_t max_length)
+	{
+		if (!app || app->size <= offset) {
+			return {};
+		}
+
+		const auto available = std::min<size_t>(app->size - offset, max_length);
+		const char* value = reinterpret_cast<const char*>(app->pBuffer + offset);
+		size_t length = 0;
+		while (length < available && value[length] != '\0') {
+			++length;
+		}
+
+		return std::string(value, length);
+	}
+
+	Client* ResolveFellowshipPacketEntityTarget(Client* requester, uint32 entity_id)
+	{
+		if (entity_id > 0 && entity_id <= FellowshipMaxEntityID) {
+			if (auto client = entity_list.GetClientByID(static_cast<uint16>(entity_id))) {
+				return client;
+			}
+		}
+
+		if (entity_id != 0) {
+			return nullptr;
+		}
+
+		auto target = requester ? requester->GetTarget() : nullptr;
+		return target && target->IsClient() ? target->CastToClient() : nullptr;
+	}
+
+	bool ResolveFellowshipPacketSameFellowshipMember(Client* requester, uint32 member_id, EQ::Fellowship::Member& out)
+	{
+		if (!requester || member_id == 0) {
+			return false;
+		}
+
+		EQ::Fellowship::Member requester_member;
+		if (!FellowshipRepository::GetMember(database, requester->CharacterID(), requester_member)) {
+			return false;
+		}
+
+		if (!FellowshipRepository::GetMember(database, member_id, out)) {
+			return false;
+		}
+
+		return out.fellowship_id == requester_member.fellowship_id;
+	}
+
+	uint32 ResolveFellowshipPacketMemberTarget(Client* requester, uint32 member_id)
+	{
+		EQ::Fellowship::Member member;
+		if (ResolveFellowshipPacketSameFellowshipMember(requester, member_id, member)) {
+			return member.character_id;
+		}
+
+		if (member_id == 0) {
+			auto target = requester ? requester->GetTarget() : nullptr;
+			if (target && target->IsClient()) {
+				EQ::Fellowship::Member target_member;
+				if (ResolveFellowshipPacketSameFellowshipMember(requester, target->CastToClient()->CharacterID(), target_member)) {
+					return target_member.character_id;
+				}
+			}
+		}
+
+		return 0;
+	}
+}
+
+void Client::Handle_OP_FellowshipUpdate(const EQApplicationPacket *app)
+{
+	if (!RuleB(Fellowship, Enable)) {
+		return;
+	}
+
+	if (app->size < sizeof(uint32)) {
+		LogFellowship("Received OP_FellowshipUpdate with size [{}], expected at least [{}]", app->size, sizeof(uint32));
+		FellowshipManager::SendFellowshipWindow(this);
+		return;
+	}
+
+	const auto action = static_cast<FellowshipClientAction>(ReadFellowshipActionDWord(app, 0));
+	const auto target_id = ReadFellowshipActionDWord(app, FellowshipActionTargetOffset);
+	LogFellowshipDetail(
+		"Received OP_FellowshipUpdate from [{}:{}] action [{}] target [{}] size [{}]",
+		GetCleanName(),
+		CharacterID(),
+		static_cast<uint32>(action),
+		target_id,
+		app->size
+	);
+
+	switch (action) {
+		case FellowshipClientAction::CreateFellowship:
+			FellowshipManager::CreateFellowship(this);
+			break;
+		case FellowshipClientAction::UpdateMOTD: {
+			const auto motd = ReadFellowshipActionString(app, FellowshipActionMotDOffset, FellowshipMaxClientMotDLength);
+			FellowshipManager::UpdateMOTD(this, motd);
+			break;
+		}
+		case FellowshipClientAction::InviteTarget: {
+			if (auto target_client = ResolveFellowshipPacketEntityTarget(this, target_id)) {
+				FellowshipManager::InviteMember(this, target_client);
+			} else {
+				Message(Chat::Fellowship, "You must target a player to invite them to your fellowship.");
+			}
+			break;
+		}
+		case FellowshipClientAction::RemoveTarget: {
+			const auto member_character_id = ResolveFellowshipPacketMemberTarget(this, target_id);
+			if (member_character_id > 0) {
+				FellowshipManager::RemoveMember(this, member_character_id);
+			} else {
+				Message(Chat::Fellowship, "Please select a member to remove.");
+			}
+			break;
+		}
+		case FellowshipClientAction::PromoteTarget: {
+			const auto member_character_id = ResolveFellowshipPacketMemberTarget(this, target_id);
+			if (member_character_id > 0) {
+				FellowshipManager::PromoteMember(this, member_character_id);
+			} else {
+				Message(Chat::Fellowship, "Please select a member to promote.");
+			}
+			break;
+		}
+		case FellowshipClientAction::AcceptInvite:
+			FellowshipManager::AcceptInvite(this);
+			break;
+		case FellowshipClientAction::DestroyCampLegacy:
+		case FellowshipClientAction::DestroyCamp:
+			FellowshipManager::DestroyCamp(this);
+			break;
+		case FellowshipClientAction::CreateCamp:
+			FellowshipManager::CreateCamp(this, ReadFellowshipActionDWord(app, FellowshipActionCampTypeOffset));
+			break;
+		case FellowshipClientAction::LeaveFellowship:
+			FellowshipManager::LeaveFellowship(this);
+			break;
+		case FellowshipClientAction::EndFellowship:
+			FellowshipManager::EndFellowship(this);
+			break;
+		case FellowshipClientAction::ToggleExpSharing:
+			FellowshipManager::ToggleExpSharing(this, ResolveFellowshipPacketMemberTarget(this, target_id));
+			break;
+		default:
+			LogFellowship("Unhandled OP_FellowshipUpdate action [{}] size [{}]", static_cast<uint32>(action), app->size);
+			DumpPacket(app);
+			FellowshipManager::SendFellowshipWindow(this);
+			break;
+	}
+}
+
+void Client::Handle_OP_FellowshipCampRefresh(const EQApplicationPacket *app)
+{
+	if (!RuleB(Fellowship, Enable)) {
+		return;
+	}
+
+	const uint32 available_only = ReadFellowshipActionDWord(app, 0);
+	const uint32 category_mask = ReadFellowshipActionDWord(app, sizeof(uint32));
+	const uint32 category = ConvertFellowshipCampCategoryMask(category_mask);
+	LogFellowshipDetail(
+		"Received OP_FellowshipCampRefresh size [{}] available_only [{}] category_mask [{:#010x}] category [{}]",
+		app ? app->size : 0,
+		available_only,
+		category_mask,
+		category
+	);
+
+	FellowshipManager::SendCampList(this, category, available_only == 0);
+}
+
 void Client::Handle_OP_GroupCancelInvite(const EQApplicationPacket *app)
 {
 	if (app->size != sizeof(GroupCancel_Struct)) {
@@ -12129,6 +12368,22 @@ void Client::Handle_OP_PopupResponse(const EQApplicationPacket *app)
 			SetDisplayMobInfoWindow(false);
 			Message(Chat::Yellow, "[DevTools] Window snoozed in this zone...");
 			break;
+		case 88737: { // Guild Hall porter confirmation for the Splinter from a Guild Standard.
+			if (zone->GetZoneID() != Zones::GUILDHALL || !RuleB(Guild, EnableBanners)) {
+				break;
+			}
+			constexpr uint32 porter_npc_type_id = 345005;
+			const auto porter = entity_list.GetNPCByNPCTypeID(porter_npc_type_id);
+			if (!IsInAGuild() || !porter || !porter->IsProximitySet() ||
+				!EQ::ValueWithin(GetX(), porter->GetProximityMinX(), porter->GetProximityMaxX()) ||
+				!EQ::ValueWithin(GetY(), porter->GetProximityMinY(), porter->GetProximityMaxY()) ||
+				!EQ::ValueWithin(GetZ(), porter->GetProximityMinZ(), porter->GetProximityMaxZ()) ||
+				DataBucket::GetData(&database, fmt::format("guild_portal-{}", GuildID())) != "88737") {
+				return;
+			}
+			GuildBanners::Travel(this);
+			return;
+		}
 		default:
 			break;
 	}

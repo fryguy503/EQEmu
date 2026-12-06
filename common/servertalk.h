@@ -129,6 +129,8 @@
 #define ServerOP_GuildURL                         0x007D
 #define ServerOP_GuildSendGuildList				  0x007E
 #define ServerOP_GuildMembersList                 0x007F
+#define ServerOP_GuildBannerUpdate                0x0081
+#define ServerOP_FellowshipRefresh                0x0082
 
 #define ServerOP_ParcelDelivery                   0x0090
 #define ServerOP_ParcelPrune                      0x0091
@@ -1744,6 +1746,19 @@ struct GuildTributeUpdate {
 	uint32 member_time;
 	uint32 member_enabled;
 	char   player_name[64];
+};
+
+struct ServerGuildBannerUpdate_Struct {
+	uint32 guild_id;
+	uint32 zone_id;
+	uint8 announcement;
+	char actor[64];
+};
+
+struct ServerFellowshipRefresh_Struct {
+	uint32 character_id;
+	uint32 previous_fellowship_id;
+	bool refresh_vitality_only;
 };
 
 struct GuildTributeMemberToggle {

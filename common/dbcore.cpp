@@ -83,6 +83,11 @@ MySQLRequestResult DBcore::QueryDatabase(const char *query, uint32 querylen, boo
 
 	std::scoped_lock lock(*m_mutex);
 
+	if (m_strict_transaction_active && (m_strict_transaction_failed || pStatus != Connected)) {
+		m_strict_transaction_failed = true;
+		return {};
+	}
+
 	// Reconnect if we are not connected before hand.
 	if (pStatus != Connected) {
 		Open();
@@ -92,6 +97,10 @@ MySQLRequestResult DBcore::QueryDatabase(const char *query, uint32 querylen, boo
 	if (mysql_real_query(mysql, query, querylen) != 0) {
 		unsigned int errorNumber = mysql_errno(mysql);
 
+		if (m_strict_transaction_active) {
+			m_strict_transaction_failed = true;
+			retryOnFailureOnce = false;
+		}
 		if (errorNumber == CR_SERVER_GONE_ERROR) {
 			pStatus = Error;
 		}
@@ -185,6 +194,42 @@ MySQLRequestResult DBcore::TransactionCommit()
 void DBcore::TransactionRollback()
 {
 	QueryDatabase("ROLLBACK");
+}
+
+DBcore::StrictTransactionResult DBcore::RunStrictTransaction(const std::function<bool()>& update)
+{
+	// Hold the connection lock across the callback. Its own database calls
+	// take the same recursive lock.
+	std::scoped_lock lock(*m_mutex);
+	const auto query = [this](const std::string& sql) { return QueryDatabase(sql, false); };
+	if (m_strict_transaction_active || !query("START TRANSACTION").Success()) {
+		return StrictTransactionResult::Aborted;
+	}
+	m_strict_transaction_active = true;
+
+	const auto rollback = [&] {
+		m_strict_transaction_failed = false;
+		query("ROLLBACK");
+		m_strict_transaction_active = false;
+		m_strict_transaction_failed = false;
+	};
+
+	try {
+		if (!update() || m_strict_transaction_failed) {
+			rollback();
+			return StrictTransactionResult::Aborted;
+		}
+		if (!query("COMMIT").Success()) {
+			rollback();
+			return StrictTransactionResult::CommitUncertain;
+		}
+	} catch (...) {
+		rollback();
+		throw;
+	}
+
+	m_strict_transaction_active = false;
+	return StrictTransactionResult::Committed;
 }
 
 uint32 DBcore::DoEscapeString(char *tobuf, const char *frombuf, uint32 fromlen)

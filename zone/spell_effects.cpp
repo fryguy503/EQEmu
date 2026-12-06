@@ -23,13 +23,17 @@
 #include "common/eqemu_logsys.h"
 #include "common/item_instance.h"
 #include "common/misc_functions.h"
+#include "common/repositories/criteria/content_filter_criteria.h"
 #include "common/rulesys.h"
 #include "common/spdat.h"
 #include "zone/bot.h"
+#include "zone/fellowship.h"
 #include "zone/lua_parser.h"
+#include "zone/position.h"
 #include "zone/quest_parser_collection.h"
 #include "zone/string_ids.h"
 #include "zone/worldserver.h"
+#include "zone/zonedb.h"
 
 #include <cmath>
 
@@ -37,6 +41,72 @@
 extern Zone* zone;
 extern volatile bool is_zone_loaded;
 extern WorldServer worldserver;
+
+namespace {
+
+constexpr uint16 FellowshipCallingSpellID = 7618;
+constexpr uint16 CallOfTheHeroSpellID = 1771;
+
+bool CanCallToCampsite(const EQ::Fellowship::ActiveCamp& camp)
+{
+	auto results = content_db.QueryDatabase(fmt::format(
+		"SELECT spellid, type, x, y, z, x_diff, y_diff, z_diff FROM blocked_spells "
+		"WHERE zoneid = {} AND (spellid = 0 OR spellid = {}) {}",
+		camp.zone_id,
+		CallOfTheHeroSpellID,
+		ContentFilterCriteria::apply()
+	));
+	if (!results.Success()) {
+		return false;
+	}
+
+	const glm::vec3 location(camp.x, camp.y, camp.z);
+	bool matches_all_spells = false;
+	bool matches_call_of_the_hero = false;
+	bool blocks_camp = false;
+	for (auto row = results.begin(); row != results.end(); ++row) {
+		const auto spell_id = Strings::ToUnsignedInt(row[0]);
+		matches_all_spells |= spell_id == 0;
+		matches_call_of_the_hero |= spell_id == CallOfTheHeroSpellID;
+		const auto type = Strings::ToUnsignedInt(row[1]);
+		if (type == ZoneBlockedSpellTypes::ZoneWide) {
+			blocks_camp = true;
+		} else if (type == ZoneBlockedSpellTypes::Region) {
+			const glm::vec3 center(Strings::ToFloat(row[2]), Strings::ToFloat(row[3]), Strings::ToFloat(row[4]));
+			const glm::vec3 extent(Strings::ToFloat(row[5]), Strings::ToFloat(row[6]), Strings::ToFloat(row[7]));
+			blocks_camp |= IsWithinAxisAlignedBox(location, center - extent, center + extent);
+		}
+	}
+
+	// Match the zone spell block rules: an explicit entry is an exception to an all-spells block.
+	return !blocks_camp || (matches_all_spells && matches_call_of_the_hero);
+}
+
+void TeleportToFellowshipCamp(Client& client)
+{
+	EQ::Fellowship::ActiveCamp camp;
+	if (client.IsZoning() || !FellowshipManager::GetActiveCamp(&client, camp) || !camp.zone_id) {
+		client.MessageString(Chat::Red, FELLOWSHIP_NO_CAMPSITE);
+		return;
+	}
+
+	const auto* zone_name = ZoneName(camp.zone_id);
+	if (!zone_name || (camp.instance_id && (!database.VerifyZoneInstance(camp.zone_id, camp.instance_id) ||
+		!database.VerifyInstanceAlive(camp.instance_id, client.CharacterID()))) ||
+		!client.CanEnterZone(zone_name, camp.instance_id ? database.GetInstanceVersion(camp.instance_id) : 0)) {
+		client.Message(Chat::Red, "You do not have access to your fellowship's campsite.");
+		return;
+	}
+
+	if (!client.GetGM() && !CanCallToCampsite(camp)) {
+		client.Message(Chat::Red, "You cannot travel to your fellowship's campsite from here.");
+		return;
+	}
+
+	client.MovePC(camp.zone_id, camp.instance_id, camp.x, camp.y, camp.z, camp.heading, 0, ZoneSolicited);
+}
+
+} // namespace
 
 
 // the spell can still fail here, if the buff can't stack
@@ -88,10 +158,10 @@ bool Mob::SpellEffect(Mob* caster, uint16 spell_id, float partial, int level_ove
 
 	if(c_override)
 	{
-		int durat = CalcBuffDuration(caster, this, spell_id, caster_level);
+		int durat = duration_override > 0 ? duration_override : CalcBuffDuration(caster, this, spell_id, caster_level);
 		if(durat) // negatives are perma buffs
 		{
-			buffslot = AddBuff(caster, spell_id, durat, caster_level);
+			buffslot = AddBuff(caster, spell_id, durat, caster_level, disable_buff_overwrite);
 			if(buffslot == -1)	// stacking failure
 				return false;
 		}
@@ -199,6 +269,12 @@ bool Mob::SpellEffect(Mob* caster, uint16 spell_id, float partial, int level_ove
 				return true;
 			}
 		}
+	}
+
+	// Spell quests may override Fellowship Calling before the default travel behavior.
+	if (spell_id == FellowshipCallingSpellID && caster == this && IsClient()) {
+		TeleportToFellowshipCamp(*CastToClient());
+		return true;
 	}
 
 	if (IsVirusSpell(spell_id) && buffslot > -1) {

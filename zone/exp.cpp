@@ -23,6 +23,7 @@
 #include "common/strings.h"
 #include "zone/bot.h"
 #include "zone/client.h"
+#include "zone/fellowship.h"
 #include "zone/groups.h"
 #include "zone/lua_parser.h"
 #include "zone/mob.h"
@@ -32,9 +33,61 @@
 #include "zone/string_ids.h"
 #include "zone/worldserver.h"
 
+#include <limits>
+
 extern WorldServer worldserver;
 
 extern QueryServ* QServ;
+
+static std::string FormatExperienceMessagePercent(uint64 amount, uint64 range)
+{
+	if (range == 0) {
+		return "0.00%";
+	}
+
+	return fmt::format("{:.2f}%", (static_cast<long double>(amount) / static_cast<long double>(range)) * 100.0L);
+}
+
+static uint32 GetPercentExperienceMessageID(bool is_grouped, bool is_raid_grouped, bool is_bonus, bool is_fellowship_shared, bool has_normal_exp, bool has_aa_exp)
+{
+	if (is_fellowship_shared) {
+		if (has_normal_exp && has_aa_exp) {
+			return GAIN_FELLOWSHIP_XP_AA_BONUS_PERCENT;
+		}
+
+		if (has_normal_exp) {
+			return GAIN_FELLOWSHIP_XP_BONUS_PERCENT;
+		}
+
+		return GAIN_FELLOWSHIP_AA_BONUS_PERCENT;
+	}
+
+	if (has_normal_exp && has_aa_exp) {
+		if (is_grouped) {
+			return is_bonus ? GAIN_GROUPXP_BONUS_AA_PERCENT : GAIN_GROUPXP_AA_PERCENT;
+		}
+
+		if (is_raid_grouped) {
+			return is_bonus ? GAIN_RAIDXP_BONUS_AA_PERCENT : GAIN_RAIDEXP_AA_PERCENT;
+		}
+
+		return is_bonus ? GAIN_XP_BONUS_AA_PERCENT : GAIN_XP_AA_PERCENT;
+	}
+
+	if (has_normal_exp) {
+		if (is_grouped) {
+			return is_bonus ? GAIN_GROUPXP_BONUS_PERCENT : GAIN_GROUPXP_PERCENT;
+		}
+
+		if (is_raid_grouped) {
+			return is_bonus ? GAIN_RAIDXP_BONUS_PERCENT : GAIN_RAIDEXP_PERCENT;
+		}
+
+		return is_bonus ? GAIN_XP_BONUS_PERCENT : GAIN_XP_PERCENT;
+	}
+
+	return GAIN_AA_PERCENT;
+}
 
 static uint64 ScaleAAXPBasedOnCurrentAATotal(int earnedAA, uint64 add_aaxp)
 {
@@ -527,6 +580,41 @@ void Client::AddEXP(ExpSource exp_source, uint64 in_add_exp, uint8 conlevel, boo
 		aaexp = RuleI(AA, MaxAAEXPPerKill);
 	}
 
+	bool fellowship_shared_experience = false;
+	if (exp_source == ExpSource::Kill && RuleB(Fellowship, Enable) && RuleB(Fellowship, EnableVitality)) {
+		const uint64 current_exp = GetEXP();
+		uint64 normal_gain = exp > current_exp ? exp - current_exp : 0;
+		const uint64 base_normal_gain = normal_gain;
+		FellowshipManager::BankKillVitality(this, normal_gain, aaexp);
+
+		uint64 normal_bonus_limit = std::numeric_limits<uint64>::max();
+		const int kill_percent_xp_cap = RuleI(Character, ExperiencePercentCapPerKill);
+		if (kill_percent_xp_cap >= 0) {
+			const uint64 level_start = GetEXPForLevel(GetLevel());
+			const uint64 level_end = GetEXPForLevel(GetLevel() + 1);
+			if (level_start != 0xFFFFFFFF && level_end != 0xFFFFFFFF && level_end > level_start) {
+				const auto max_normal_gain = static_cast<uint64>(
+					std::floor((level_end - level_start) * (kill_percent_xp_cap / 100.0f))
+				);
+				normal_bonus_limit = max_normal_gain > normal_gain ? max_normal_gain - normal_gain : 0;
+			}
+		}
+		uint64 aa_bonus_limit = std::numeric_limits<uint64>::max();
+		const int aa_cap_per_kill = RuleI(AA, MaxAAEXPPerKill);
+		if (aa_cap_per_kill >= 0) {
+			aa_bonus_limit = static_cast<uint64>(aa_cap_per_kill) - aaexp;
+		}
+		const int unused_aa_cap = RuleI(AA, UnusedAAPointCap);
+		if (GetLevel() < 51 || (unused_aa_cap >= 0 && m_pp.aapoints >= static_cast<uint32>(unused_aa_cap))) {
+			aa_bonus_limit = 0;
+		}
+
+		fellowship_shared_experience = FellowshipManager::ApplyVitalityToKillExperience(
+			this, normal_gain, aaexp, normal_bonus_limit, aa_bonus_limit
+		);
+		exp += normal_gain - base_normal_gain;
+	}
+
 	// Get current AA XP total
 	uint32 had_aaexp = GetAAXP();
 
@@ -566,10 +654,12 @@ void Client::AddEXP(ExpSource exp_source, uint64 in_add_exp, uint8 conlevel, boo
 	}
 
 	// Now update our character's normal and AA xp
-	SetEXP(exp_source, exp, aaexp, resexp, npc);
+	SetEXP(exp_source, exp, aaexp, resexp, npc, fellowship_shared_experience);
 }
 
-void Client::SetEXP(ExpSource exp_source, uint64 set_exp, uint64 set_aaxp, bool isrezzexp, NPC* npc) {
+void Client::SetEXP(
+	ExpSource exp_source, uint64 set_exp, uint64 set_aaxp, bool isrezzexp, NPC* npc, bool fellowship_shared_experience
+) {
 	uint64 current_exp = GetEXP();
 	uint64 current_aa_exp = GetAAXP();
 	uint64 total_current_exp = current_exp + current_aa_exp;
@@ -611,8 +701,8 @@ void Client::SetEXP(ExpSource exp_source, uint64 set_exp, uint64 set_aaxp, bool 
 	}
 
 	if (total_add_exp > total_current_exp) {
-		uint64 exp_gained = set_exp - current_exp;
-		uint64 aa_exp_gained = set_aaxp - current_aa_exp;
+		const uint64 exp_gained = set_exp > current_exp ? set_exp - current_exp : 0;
+		const uint64 aa_exp_gained = set_aaxp > current_aa_exp ? set_aaxp - current_aa_exp : 0;
 		float exp_percent = (float)((float)exp_gained / (float)(GetEXPForLevel(GetLevel() + 1) - GetEXPForLevel(GetLevel())))*(float)100; //EXP needed for level
 		float aa_exp_percent = (float)((float)aa_exp_gained / (float)(RuleI(AA, ExpPerPoint)))*(float)100; //AAEXP needed for level
 		std::string exp_amount_message = "";
@@ -636,7 +726,31 @@ void Client::SetEXP(ExpSource exp_source, uint64 set_exp, uint64 set_aaxp, bool 
 				exp_percent_message = StringFormat("(%.3f%%AA)", aa_exp_percent);
 			}
 		}
-		if (isrezzexp) {
+		if (RuleB(Character, UsePercentExperienceMessages)) {
+			const uint64 level_start = GetEXPForLevel(GetLevel());
+			const uint64 level_end = GetEXPForLevel(GetLevel() + 1);
+			const uint64 level_range =
+				level_start != 0xFFFFFFFF && level_end != 0xFFFFFFFF && level_end > level_start ?
+				level_end - level_start : 0;
+			const auto exp_percent_argument = FormatExperienceMessagePercent(exp_gained, level_range);
+			const auto aa_percent_argument = FormatExperienceMessagePercent(aa_exp_gained, GetRequiredAAExperience());
+			if (isrezzexp) {
+				MessageString(Chat::Experience, REZ_REGAIN_PERCENT, exp_percent_argument.c_str());
+			} else {
+				const auto message_id = GetPercentExperienceMessageID(
+					membercount > 1, IsRaidGrouped(), zone->IsHotzone(), fellowship_shared_experience,
+					exp_gained > 0, aa_exp_gained > 0
+				);
+				if (exp_gained > 0 && aa_exp_gained > 0) {
+					MessageString(Chat::Experience, message_id, exp_percent_argument.c_str(), aa_percent_argument.c_str());
+				} else {
+					MessageString(Chat::Experience, message_id,
+						exp_gained > 0 ? exp_percent_argument.c_str() : aa_percent_argument.c_str());
+				}
+			}
+		} else if (fellowship_shared_experience && exp_gained > 0 && !isrezzexp) {
+			MessageString(Chat::Experience, GAIN_FELLOWSHIP_XP_BONUS);
+		} else if (isrezzexp) {
 			if (RuleI(Character, ShowExpValues) > 0) {
 				Message(Chat::Experience, "You regain %s experience from resurrection. %s", exp_amount_message.c_str(), exp_percent_message.c_str());
 			} else {
@@ -864,6 +978,10 @@ void Client::SetEXP(ExpSource exp_source, uint64 set_exp, uint64 set_aaxp, bool 
 		float tmpxp = (float) ( (float) set_exp-tmpxp2 ) / ( (float) tmpxp1-tmpxp2 );
 		eu->exp = (uint32)(330.0f * tmpxp);
 		FastQueuePacket(&outapp);
+	}
+
+	if (RuleB(Fellowship, Enable) && RuleB(Fellowship, EnableVitality)) {
+		FellowshipManager::SendVitalityUpdate(this);
 	}
 
 	if (admin >= AccountStatus::GMAdmin && GetGM()) {

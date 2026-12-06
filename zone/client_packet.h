@@ -137,6 +137,8 @@
 	void Handle_OP_FindPersonRequest(const EQApplicationPacket *app);
 	void Handle_OP_Fishing(const EQApplicationPacket *app);
 	void Handle_OP_Forage(const EQApplicationPacket *app);
+	void Handle_OP_FellowshipUpdate(const EQApplicationPacket *app);
+	void Handle_OP_FellowshipCampRefresh(const EQApplicationPacket *app);
 	void Handle_OP_FriendsWho(const EQApplicationPacket *app);
 	void Handle_OP_GetGuildMOTD(const EQApplicationPacket *app);
 	void Handle_OP_GetGuildsList(const EQApplicationPacket *app);
@@ -172,6 +174,13 @@
 	void Handle_OP_GroupRoles(const EQApplicationPacket *app);
 	void Handle_OP_GroupUpdate(const EQApplicationPacket *app);
 	void Handle_OP_GuildBank(const EQApplicationPacket *app);
+	void Handle_OP_GuildBannerKitRequest(const EQApplicationPacket *app);
+	void Handle_OP_GuildBannerPlant(const EQApplicationPacket *app);
+	void Handle_OP_GuildBannerRemove(const EQApplicationPacket *app);
+	void Handle_OP_GuildBannerSave(const EQApplicationPacket *app);
+	void Handle_OP_GuildBannerStatusRequest(const EQApplicationPacket *app);
+	void Handle_OP_GuildOpenGuildWindow(const EQApplicationPacket *app);
+	void SendGuildBannerStatus(bool refresh_kits, bool only_if_changed = false);
 	void Handle_OP_GuildCreate(const EQApplicationPacket *app);
 	void Handle_OP_GuildDelete(const EQApplicationPacket *app);
 	void Handle_OP_GuildDemote(const EQApplicationPacket *app);

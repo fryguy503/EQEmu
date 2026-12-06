@@ -21,6 +21,7 @@
 #include "common/types.h"
 
 #include "mysql.h"
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -47,6 +48,10 @@ public:
 	void TransactionBegin();
 	MySQLRequestResult TransactionCommit();
 	void TransactionRollback();
+
+	enum class StrictTransactionResult { Committed, Aborted, CommitUncertain };
+	// Executes the update on one connection. The callback must use this DBcore instance.
+	StrictTransactionResult RunStrictTransaction(const std::function<bool()>& update);
 	std::string Escape(const std::string& s);
 	uint32 DoEscapeString(char *tobuf, const char *frombuf, uint32 fromlen);
 	void ping();
@@ -89,6 +94,8 @@ private:
 	eStatus pStatus = Closed;
 
 	std::shared_ptr<Mutex> m_mutex;
+	bool m_strict_transaction_active = false;
+	bool m_strict_transaction_failed = false;
 
 	std::string origin_host;
 

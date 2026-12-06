@@ -326,6 +326,11 @@ union
 	bool buyer;
 	bool untargetable;
 	uint32 npc_tint_id;
+	bool is_guild_banner;
+	uint32 banner_pattern_background;
+	uint32 banner_pattern_emblem;
+	uint32 banner_tint_background;
+	uint32 banner_tint_emblem;
 };
 
 struct PlayerState_Struct {
@@ -405,6 +410,7 @@ struct NewZone_Struct {
 /*0728*/	uint32 lava_damage; // Seen 50
 /*0732*/	uint32 min_lava_damage; // Seen 10
 /*0736*/	float safe_heading;
+/*0740*/	uint32 guild_banner_placement_policy;
 };
 
 /*
@@ -1124,6 +1130,10 @@ struct PlayerProfile_Struct
 /*19564*/	uint32				RestTimer;
 /*19568*/	uint32				char_id;			// Found as part of bazaar revamp (5/15/2024)
 
+	uint32				last_fellowship_join;
+	uint64				fellowship_vitality_normal;
+	uint64				fellowship_vitality_aa;
+
 	// All player profile packets are translated and this overhead is ignored in out-bound packets
 	PlayerProfile_Struct() : m_player_profile_version(EQ::versions::MobVersion::Unknown) { }
 
@@ -1533,6 +1543,21 @@ struct ExpUpdate_Struct
 /*0000*/ uint32 exp;	// Current experience ratio from 0 to 330
 /*0004*/ uint32 aaxp;	// @BP ??
 };
+
+/*
+** Fellowship Vitality Update
+** Length: 28 Bytes
+** RoF2 handler: 004b7110, dispatched by opcode 0x2cc6
+*/
+struct FellowshipVitalityUpdate_Struct
+{
+/*0000*/ uint64 normal_vitality;
+/*0008*/ uint64 normal_vitality_cap;
+/*0016*/ uint32 aa_vitality;
+/*0020*/ uint32 unknown020;
+/*0024*/ uint32 aa_vitality_cap;
+};
+static_assert(sizeof(FellowshipVitalityUpdate_Struct) == 28, "Fellowship vitality update packet must match RoF2 client handler size");
 
 /*
 ** Item Packet Struct - Works on a variety of opcodes

@@ -22,6 +22,7 @@
 #include "zone/client.h"
 #include "zone/dialogue_window.h"
 #include "zone/dynamic_zone.h"
+#include "zone/fellowship.h"
 #include "zone/expedition_request.h"
 #include "zone/lua_expedition.h"
 #include "zone/lua_group.h"
@@ -2629,6 +2630,106 @@ bool Lua_Client::TeleportRaidToPlayerByName(std::string player_name) {
 	return self->GotoPlayerRaid(player_name);
 }
 
+bool Lua_Client::FellowshipHasCamp()
+{
+	Lua_Safe_Call_Bool();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp);
+}
+
+luabind::object Lua_Client::GetFellowshipCamp(lua_State* L)
+{
+	auto lua_table = luabind::newtable(L);
+	lua_table["has_camp"] = false;
+
+	if (!d_) {
+		return lua_table;
+	}
+
+	auto self = reinterpret_cast<NativeType*>(d_);
+	EQ::Fellowship::ActiveCamp camp;
+	if (!FellowshipManager::GetActiveCamp(self, camp)) {
+		return lua_table;
+	}
+
+	lua_table["has_camp"] = true;
+	lua_table["fellowship_id"] = camp.fellowship_id;
+	lua_table["camp_type_id"] = camp.camp_type_id;
+	lua_table["zone_id"] = camp.zone_id;
+	lua_table["instance_id"] = camp.instance_id;
+	lua_table["x"] = camp.x;
+	lua_table["y"] = camp.y;
+	lua_table["z"] = camp.z;
+	lua_table["heading"] = camp.heading;
+	lua_table["created_at"] = camp.created_at;
+	lua_table["expires_at"] = camp.expires_at;
+	lua_table["location_label"] = camp.location_label;
+	return lua_table;
+}
+
+uint32 Lua_Client::GetFellowshipCampTypeID()
+{
+	Lua_Safe_Call_Int();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.camp_type_id : 0;
+}
+
+uint32 Lua_Client::GetFellowshipCampZoneID()
+{
+	Lua_Safe_Call_Int();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.zone_id : 0;
+}
+
+uint16 Lua_Client::GetFellowshipCampInstanceID()
+{
+	Lua_Safe_Call_Int();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.instance_id : 0;
+}
+
+float Lua_Client::GetFellowshipCampX()
+{
+	Lua_Safe_Call_Real();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.x : 0.0f;
+}
+
+float Lua_Client::GetFellowshipCampY()
+{
+	Lua_Safe_Call_Real();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.y : 0.0f;
+}
+
+float Lua_Client::GetFellowshipCampZ()
+{
+	Lua_Safe_Call_Real();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.z : 0.0f;
+}
+
+float Lua_Client::GetFellowshipCampHeading()
+{
+	Lua_Safe_Call_Real();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.heading : 0.0f;
+}
+
+uint32 Lua_Client::GetFellowshipCampExpiresAt()
+{
+	Lua_Safe_Call_Int();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.expires_at : 0;
+}
+
+std::string Lua_Client::GetFellowshipCampLocation()
+{
+	Lua_Safe_Call_String();
+	EQ::Fellowship::ActiveCamp camp;
+	return FellowshipManager::GetActiveCamp(self, camp) ? camp.location_label : "";
+}
+
 int Lua_Client::GetRecipeMadeCount(uint32 recipe_id) {
 	Lua_Safe_Call_Int();
 	return self->GetRecipeMadeCount(recipe_id);
@@ -3851,6 +3952,16 @@ luabind::scope lua_register_client() {
 	.def("GetExpedition", (Lua_Expedition(Lua_Client::*)(void))&Lua_Client::GetExpedition)
 	.def("GetExpeditionLockouts", (luabind::object(Lua_Client::*)(lua_State* L))&Lua_Client::GetExpeditionLockouts)
 	.def("GetExpeditionLockouts", (luabind::object(Lua_Client::*)(lua_State* L, std::string))&Lua_Client::GetExpeditionLockouts)
+	.def("GetFellowshipCamp", (luabind::object(Lua_Client::*)(lua_State*))&Lua_Client::GetFellowshipCamp)
+	.def("GetFellowshipCampExpiresAt", (uint32(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampExpiresAt)
+	.def("GetFellowshipCampHeading", (float(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampHeading)
+	.def("GetFellowshipCampInstanceID", (uint16(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampInstanceID)
+	.def("GetFellowshipCampLocation", (std::string(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampLocation)
+	.def("GetFellowshipCampTypeID", (uint32(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampTypeID)
+	.def("GetFellowshipCampX", (float(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampX)
+	.def("GetFellowshipCampY", (float(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampY)
+	.def("GetFellowshipCampZ", (float(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampZ)
+	.def("GetFellowshipCampZoneID", (uint32(Lua_Client::*)(void))&Lua_Client::GetFellowshipCampZoneID)
 	.def("GetFace", (int(Lua_Client::*)(void))&Lua_Client::GetFace)
 	.def("GetFactionLevel", (int(Lua_Client::*)(uint32,uint32,uint32,uint32,uint32,uint32,Lua_NPC))&Lua_Client::GetFactionLevel)
 	.def("GetFeigned", (bool(Lua_Client::*)(void))&Lua_Client::GetFeigned)
@@ -3943,6 +4054,7 @@ luabind::scope lua_register_client() {
 	.def("HasRecipeLearned", (bool(Lua_Client::*)(uint32))&Lua_Client::HasRecipeLearned)
 	.def("HasSkill", (bool(Lua_Client::*)(int))&Lua_Client::HasSkill)
 	.def("HasSpellScribed", (bool(Lua_Client::*)(int))&Lua_Client::HasSpellScribed)
+	.def("FellowshipHasCamp", (bool(Lua_Client::*)(void))&Lua_Client::FellowshipHasCamp)
 	.def("HasZoneFlag", (bool(Lua_Client::*)(uint32))&Lua_Client::HasZoneFlag)
 	.def("Hungry", (bool(Lua_Client::*)(void))&Lua_Client::Hungry)
 	.def("InZone", (bool(Lua_Client::*)(void))&Lua_Client::InZone)
