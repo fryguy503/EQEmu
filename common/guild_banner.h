@@ -1,6 +1,7 @@
 #ifndef EQEMU_GUILD_BANNER_H
 #define EQEMU_GUILD_BANNER_H
 
+#include "eq_constants.h"
 #include "types.h"
 #include <limits>
 #include <string>
@@ -10,6 +11,12 @@ namespace GuildBanner {
 inline constexpr uint32 BasicKitID = 40778;
 inline constexpr uint32 InvalidKitID = std::numeric_limits<uint32>::max();
 inline constexpr uint32 RuntimeNPCTypeID = 990002;
+inline constexpr float RuntimeNPCSize = 20.0f;
+
+inline constexpr bool AllowsPlacement(uint32 zone_id)
+{
+	return zone_id != 0 && zone_id != Zones::POKNOWLEDGE;
+}
 
 struct Design {
 	uint32 background = 0;
@@ -53,7 +60,7 @@ struct State {
 
 	bool IsPlanted(uint32 now) const
 	{
-		return zone_id != 0 && expires_at > now && (rapid_decay_at == 0 || rapid_decay_at > now);
+		return AllowsPlacement(zone_id) && expires_at > now && (rapid_decay_at == 0 || rapid_decay_at > now);
 	}
 
 	bool HasEnhancement(uint32 now) const

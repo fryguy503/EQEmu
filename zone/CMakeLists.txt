@@ -154,6 +154,7 @@ set(zone_headers
     camp_placement.h
     guild_banner_packets.h
     guild_banner_runtime.h
+    guild_banner_supply.h
     guild_banner_wire.h
     guild_mgr.h
     hate_list.h

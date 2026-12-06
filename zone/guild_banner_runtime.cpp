@@ -1,4 +1,5 @@
 #include "guild_banner_runtime.h"
+#include "guild_banner_supply.h"
 
 #include "../common/content/world_content_service.h"
 #include "../common/repositories/guild_banner_repository.h"
@@ -139,6 +140,9 @@ uint32 EffectiveKit(const State& state, uint32 now)
 
 uint32 Policy(uint32 zone_id, uint16 version)
 {
+	if (!GuildBanner::AllowsPlacement(zone_id)) {
+		return 0;
+	}
 	return GuildBannerRepository::GetZonePolicy(
 		content_db, zone_id, version, static_cast<uint8>(std::clamp(RuleI(Guild, BannerDefaultZonePolicy), 0, 2))
 	);
@@ -192,10 +196,7 @@ bool FindSupply(Client& client, uint32 item_id, uint32 quantity, std::vector<Sup
 	}
 
 	for (const auto slot : client.GetInventorySlots()) {
-		// Use carried inventory and the visible cursor item. Hidden cursor queue
-		// entries and bank slots aren't part of the player's carried supplies.
-		if (slot >= EQ::invslot::BANK_BEGIN ||
-			EQ::ValueWithin(slot, EQ::invbag::CURSOR_BAG_BEGIN, EQ::invbag::CURSOR_BAG_END)) {
+		if (!IsCarriedSupplySlot(slot)) {
 			continue;
 		}
 		const auto* item = client.GetInv().GetItem(slot);
@@ -322,6 +323,10 @@ std::unique_ptr<NPCType> CreateActorType(uint32 guild_id)
 		return nullptr;
 	}
 	auto type = std::make_unique<NPCType>(*base);
+	// Correct the original 1.0 seed on existing installs. Keep an operator's custom size.
+	if (type->size == 1.0f) {
+		type->size = GuildBanner::RuntimeNPCSize;
+	}
 	const auto name = fmt::format("{}'s Guild Banner", guild_mgr.GetGuildName(guild_id));
 	strn0cpy(type->name, name.c_str(), sizeof(type->name));
 	return type;

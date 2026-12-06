@@ -52,3 +52,4 @@ set_property(TARGET tests PROPERTY FOLDER executables/tests)
 
 add_executable(guild_banner_tests guild_banner_test.cpp)
 target_compile_features(guild_banner_tests PRIVATE cxx_std_20)
+target_include_directories(guild_banner_tests PRIVATE ..)

@@ -246,7 +246,7 @@ INSERT IGNORE INTO npc_types
 	(id, name, lastname, level, race, class, bodytype, hp, gender, texture, helmtexture, size, runspeed,
 	 aggroradius, assistradius, npc_faction_id, special_abilities, attack_delay, findable,
 	 trackable, show_name, untargetable, no_target_hotkey, loottable_id, emoteid)
-VALUES (990002, 'Guild_Banner', '', 1, 553, 1, 11, 1000000, 2, 0, 0, 1.0, 0,
+VALUES (990002, 'Guild_Banner', '', 1, 553, 1, 11, 1000000, 2, 0, 0, 20.0, 0,
 	0, 0, 0, '19,1^20,1^24,1^35,1', 30, 0, 0, 1, 1, 1, 0, 0);
 INSERT IGNORE INTO guild_banner_types (id, name, description_id, category)
 VALUES (40778, 'Standard of Honor', 40778, 1);

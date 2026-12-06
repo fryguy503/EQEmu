@@ -1,5 +1,6 @@
 #include "../common/database/guild_banner_catalog.h"
 #include "../common/guild_banner.h"
+#include "../zone/guild_banner_supply.h"
 #include "../zone/guild_banner_wire.h"
 
 #include <array>
@@ -46,7 +47,7 @@ void CheckBannerLifetime()
 	GuildBanner::State state;
 	Expect(!state.IsPlanted(100), "An empty guild cannot have a planted banner");
 	Expect(!state.HasEnhancement(100), "An empty guild cannot have a saved enhancement");
-	state.zone_id = 202;
+	state.zone_id = Zones::QEYNOS;
 	state.kit_id = GuildBanner::BasicKitID;
 	state.expires_at = 700;
 	Expect(state.IsPlanted(699) && !state.IsPlanted(700), "A plant expires at its cutoff");
@@ -57,6 +58,36 @@ void CheckBannerLifetime()
 	state.zone_id = 0;
 	Expect(!state.IsPlanted(499) && state.HasEnhancement(499), "Removing the actor preserves an unexpired enhancement");
 	Expect(!state.HasEnhancement(500), "The enhancement deadline is exclusive");
+}
+
+void CheckBannerPlacement()
+{
+	Expect(GuildBanner::AllowsPlacement(Zones::QEYNOS), "Ordinary zones remain eligible for banner placement");
+	Expect(!GuildBanner::AllowsPlacement(Zones::POKNOWLEDGE), "Plane of Knowledge does not permit banner placement");
+	GuildBanner::State state;
+	state.kit_id = GuildBanner::BasicKitID;
+	state.expires_at = 700;
+	state.zone_id = Zones::POKNOWLEDGE;
+	Expect(!state.IsPlanted(100), "An unexpired Plane of Knowledge banner is no longer treated as planted");
+}
+
+void CheckBannerSupplySlots()
+{
+	using GuildBanners::IsCarriedSupplySlot;
+	Expect(IsCarriedSupplySlot(EQ::invslot::EQUIPMENT_BEGIN), "Existing equipment-slot behavior is preserved");
+	Expect(IsCarriedSupplySlot(EQ::invslot::GENERAL_BEGIN) && IsCarriedSupplySlot(EQ::invslot::GENERAL_END),
+		"Loose general inventory can supply banner costs");
+	Expect(IsCarriedSupplySlot(EQ::invslot::slotCursor), "The visible cursor can supply banner costs");
+	Expect(IsCarriedSupplySlot(EQ::invbag::GENERAL_BAGS_BEGIN) && IsCarriedSupplySlot(EQ::invbag::GENERAL_BAGS_END),
+		"Carried bag contents are eligible even though their server slot numbers exceed the bank's");
+	Expect(!IsCarriedSupplySlot(EQ::invslot::BANK_BEGIN) && !IsCarriedSupplySlot(EQ::invbag::BANK_BAGS_BEGIN) &&
+		!IsCarriedSupplySlot(EQ::invslot::SHARED_BANK_BEGIN) && !IsCarriedSupplySlot(EQ::invbag::SHARED_BANK_BAGS_BEGIN),
+		"Banked items cannot supply banner costs, including items inside bank bags");
+	Expect(!IsCarriedSupplySlot(EQ::invbag::CURSOR_BAG_BEGIN) && !IsCarriedSupplySlot(EQ::invbag::CURSOR_BAG_END),
+		"The cursor bag and queue range is excluded");
+	Expect(!IsCarriedSupplySlot(EQ::invslot::TRADE_BEGIN) && !IsCarriedSupplySlot(EQ::invbag::TRADE_BAGS_BEGIN) &&
+		!IsCarriedSupplySlot(EQ::invslot::WORLD_END) && !IsCarriedSupplySlot(EQ::invslot::SLOT_INVALID),
+		"Trade, world container, and invalid slots are excluded");
 }
 
 void CheckBannerPackets()
@@ -82,6 +113,8 @@ void CheckBannerCatalog()
 int main()
 {
 	CheckBannerLifetime();
+	CheckBannerPlacement();
+	CheckBannerSupplySlots();
 	CheckBannerPackets();
 	CheckBannerCatalog();
 }

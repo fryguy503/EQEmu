@@ -102,6 +102,9 @@ public:
 
 	static bool Plant(Database& db, const GuildBanner::State& banner, uint64 expected_revision, uint32 now)
 	{
+		if (!GuildBanner::AllowsPlacement(banner.zone_id)) {
+			return false;
+		}
 		if (expected_revision == 0 && !Ensure(db, banner.guild_id)) {
 			return false;
 		}
@@ -113,8 +116,8 @@ public:
 			banner.kit_id, banner.zone_id, banner.instance_id, banner.x, banner.y, banner.z, banner.heading,
 			banner.expires_at, banner.enhancement_kit_id, banner.enhancement_expires_at, expected_revision + 1
 		), fmt::format(
-			" AND (b.zone_id = 0 OR b.expires_at <= {} OR (b.rapid_decay_at <> 0 AND b.rapid_decay_at <= {}))",
-			now, now
+			" AND (b.zone_id IN (0, {}) OR b.expires_at <= {} OR (b.rapid_decay_at <> 0 AND b.rapid_decay_at <= {}))",
+			Zones::POKNOWLEDGE, now, now
 		));
 	}
 

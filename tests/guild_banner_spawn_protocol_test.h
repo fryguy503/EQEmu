@@ -2,12 +2,14 @@
 
 #include "common/eq_packet_structs.h"
 #include "common/eq_stream_intf.h"
+#include "common/guild_banner.h"
 #include "common/patches/rof2.h"
 #include "common/patches/rof2_structs.h"
 #include "common/patches/titanium.h"
 #include "common/races.h"
 #include "cppunit/cpptest.h"
 
+#include <bit>
 #include <cstring>
 #include <memory>
 #include <stdexcept>
@@ -51,7 +53,7 @@ private:
 		spawn.NPC = 1;
 		spawn.bodytype = 1;
 		spawn.race = Race::Banner2;
-		spawn.size = 4.0f;
+		spawn.size = GuildBanner::RuntimeNPCSize;
 		spawn.banner_pattern_background = 16;
 		spawn.banner_pattern_emblem = 58;
 		spawn.banner_tint_background = 0x00123456;
@@ -87,6 +89,12 @@ private:
 		TEST_ASSERT_EQUALS(4u, static_cast<unsigned>(banner->pBuffer[other_data] & 0x04));
 		const auto interactive_type = other_data + 1 + 2 * sizeof(float) + 3 + 53 - sizeof(uint32);
 		TEST_ASSERT_EQUALS(4u, read_uint32(banner->pBuffer + interactive_type));
+		// The dedicated model size follows the property count, body type, and appearance fields.
+		// The earlier float immediately after the spawn level is melee radius.
+		const auto model_size = interactive_type + sizeof(uint32) + 1 + sizeof(uint32) + 7 + 3 * sizeof(uint32) + 4;
+		TEST_ASSERT_EQUALS(20.0f, std::bit_cast<float>(read_uint32(banner->pBuffer + model_size)));
+		const auto model_race = model_size + sizeof(float) + 1 + 2 * sizeof(float);
+		TEST_ASSERT_EQUALS(553u, read_uint32(banner->pBuffer + model_race));
 		const auto* tail = banner->pBuffer + banner->size - 16;
 		TEST_ASSERT_EQUALS(16u, read_uint32(tail));
 		TEST_ASSERT_EQUALS(58u, read_uint32(tail + 4));
