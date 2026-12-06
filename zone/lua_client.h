@@ -161,6 +161,17 @@ public:
 	bool TeleportGroupToPlayerByName(std::string player_name);
 	bool TeleportRaidToPlayerByCharID(uint32 character_id);
 	bool TeleportRaidToPlayerByName(std::string player_name);
+	bool FellowshipHasCamp();
+	luabind::object GetFellowshipCamp(lua_State* L);
+	uint32 GetFellowshipCampTypeID();
+	uint32 GetFellowshipCampZoneID();
+	uint16 GetFellowshipCampInstanceID();
+	float GetFellowshipCampX();
+	float GetFellowshipCampY();
+	float GetFellowshipCampZ();
+	float GetFellowshipCampHeading();
+	uint32 GetFellowshipCampExpiresAt();
+	std::string GetFellowshipCampLocation();
 	void ChangeLastName(std::string last_name);
 	int GetFactionLevel(uint32 char_id, uint32 npc_id, uint32 race, uint32 class_, uint32 deity, uint32 faction, Lua_NPC npc);
 	void SetFactionLevel(uint32 char_id, uint32 npc_faction_id, int char_class, int char_race, int char_deity);

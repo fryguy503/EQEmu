@@ -63,6 +63,98 @@ public:
      */
 
 	// Custom extended repository methods here
+	struct FellowshipVitality {
+		uint64_t normal = 0;
+		uint64_t aa = 0;
+	};
+
+	static FellowshipVitality GetFellowshipVitality(Database& db, uint32 character_id)
+	{
+		FellowshipVitality vitality;
+
+		auto results = db.QueryDatabase(
+			fmt::format(
+				"SELECT `fellowship_vitality_normal`, `fellowship_vitality_aa` FROM `{}` WHERE `id` = {} LIMIT 1",
+				TableName(),
+				character_id
+			)
+		);
+
+		if (!results.Success() || results.RowCount() == 0) {
+			return vitality;
+		}
+
+		auto row = results.begin();
+		vitality.normal = row[0] ? strtoull(row[0], nullptr, 10) : 0;
+		vitality.aa = row[1] ? strtoull(row[1], nullptr, 10) : 0;
+
+		return vitality;
+	}
+
+	static bool SetFellowshipVitality(Database& db, uint32 character_id, uint64_t normal_vitality, uint64_t aa_vitality)
+	{
+		auto results = db.QueryDatabase(
+			fmt::format(
+				"UPDATE `{}` SET `fellowship_vitality_normal` = {}, `fellowship_vitality_aa` = {} WHERE `id` = {}",
+				TableName(),
+				normal_vitality,
+				aa_vitality,
+				character_id
+			)
+		);
+
+		return results.Success();
+	}
+
+	// Cap and add both pools in the same update so a concurrent spend is preserved.
+	static bool AddFellowshipVitality(
+		Database& db, uint32 character_id, const FellowshipVitality& credit, const FellowshipVitality& caps
+	)
+	{
+		auto results = db.QueryDatabase(
+			fmt::format(
+				"UPDATE {} SET "
+				"fellowship_vitality_normal = LEAST(CAST(fellowship_vitality_normal AS DECIMAL(21,0)) + {}, {}), "
+				"fellowship_vitality_aa = LEAST(CAST(fellowship_vitality_aa AS DECIMAL(21,0)) + {}, {}) "
+				"WHERE id = {}",
+				TableName(),
+				credit.normal,
+				caps.normal,
+				credit.aa,
+				caps.aa,
+				character_id
+			)
+		);
+
+		return results.Success() && results.RowsAffected() > 0;
+	}
+
+	static bool TrySpendFellowshipVitality(Database& db, uint32 character_id, uint64_t normal_drain, uint64_t aa_drain)
+	{
+		if (character_id == 0 || (normal_drain == 0 && aa_drain == 0)) {
+			return false;
+		}
+
+		auto results = db.QueryDatabase(
+			fmt::format(
+				"UPDATE `{}` "
+				"SET `fellowship_vitality_normal` = `fellowship_vitality_normal` - {}, "
+				"`fellowship_vitality_aa` = `fellowship_vitality_aa` - {} "
+				"WHERE `id` = {} "
+				"AND `fellowship_vitality_normal` >= {} "
+				"AND `fellowship_vitality_aa` >= {}",
+				TableName(),
+				normal_drain,
+				aa_drain,
+				character_id,
+				normal_drain,
+				aa_drain
+			)
+		);
+
+		return results.Success() && results.RowsAffected() > 0;
+	}
+
 	static uint32 GetSecondsSinceLastLogin(Database &db, const std::string& name)
 	{
 		auto results = db.QueryDatabase(

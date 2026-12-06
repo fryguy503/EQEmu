@@ -50,6 +50,7 @@
 #include "zone/dialogue_window.h"
 #include "zone/dynamic_zone.h"
 #include "zone/expedition_request.h"
+#include "zone/fellowship.h"
 #include "zone/guild_mgr.h"
 #include "zone/lua_parser.h"
 #include "zone/mob_movement_manager.h"
@@ -722,6 +723,8 @@ Client::~Client() {
 		}
 	}
 
+	FellowshipManager::OnClientDisconnect(this);
+
 	Mob* horse = entity_list.GetMob(CastToClient()->GetHorseId());
 	if (horse)
 		horse->Depop();
@@ -876,6 +879,8 @@ void Client::SendZoneInPackets()
 	if (RuleB(Guild, EnableLFGuild)) {
 		SendLFGuildStatus();
 	}
+
+	FellowshipManager::OnClientEnterZone(this);
 
 	//No idea why live sends this if even were not in a guild
 	SendGuildMOTD();
@@ -1316,6 +1321,8 @@ void Client::ChannelMessageReceived(uint8 chan_num, uint8 language, uint8 lang_s
 			e.from       = GetCleanName();
 			if (chan_num == ChatChannel_Guild) {
 				e.guild_id = GuildID();
+			} else if (chan_num == ChatChannel_Fellowship) {
+				e.guild_id = FellowshipManager::GetClientFellowshipID(this);
 			}
 
 			RecordPlayerEventLog(PlayerEvent::SPEECH, e);
@@ -1374,6 +1381,10 @@ void Client::ChannelMessageReceived(uint8 chan_num, uint8 language, uint8 lang_s
 		if(raid){
 			raid->RaidSay((const char*) message, this, language, lang_skill);
 		}
+		break;
+	}
+	case ChatChannel_Fellowship: {
+		FellowshipManager::SendFellowshipMessage(this, language, lang_skill, message);
 		break;
 	}
 	case ChatChannel_Shout: { /* Shout */

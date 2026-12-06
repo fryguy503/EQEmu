@@ -16,6 +16,10 @@
 	along with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 #include "zone_save_state.h"
+#include "zone/guild_banner_runtime.h"
+#include "common/rulesys.h"
+
+#include <algorithm>
 
 #include "common/repositories/criteria/content_filter_criteria.h"
 #include "common/repositories/spawn2_repository.h"
@@ -26,6 +30,25 @@
 #include "cereal/archives/json.hpp"
 #include "cereal/types/map.hpp"
 #include <string>
+
+namespace {
+constexpr const char* FellowshipCampRuntimeEntityVariable = "fellowship_camp_runtime";
+
+bool IsFellowshipCampRuntimeNPC(NPC* npc)
+{
+	return npc &&
+		(
+			npc->GetNPCTypeID() == static_cast<uint32>(std::max(0, RuleI(Fellowship, CampRuntimeNPCTypeID))) ||
+			npc->EntityVariableExists(FellowshipCampRuntimeEntityVariable)
+		);
+}
+
+bool IsFellowshipCampRuntimeState(const ZoneStateSpawnsRepository::ZoneStateSpawns& state)
+{
+	return state.npc_id == static_cast<uint32>(std::max(0, RuleI(Fellowship, CampRuntimeNPCTypeID))) ||
+		state.entity_variables.find(FellowshipCampRuntimeEntityVariable) != std::string::npos;
+}
+}
 
 // IsZoneStateValid checks if the zone state is valid
 // if these fields are all empty or zero value for an entire zone state, it's considered invalid
@@ -620,6 +643,12 @@ bool Zone::LoadZoneState(
 			continue;
 		}
 
+		if (IsFellowshipCampRuntimeState(s) ||
+			s.entity_variables.find(GuildBanners::RuntimeEntityVariable) != std::string::npos) {
+			LogZoneState("Skipping persistent campsite or banner NPC [{}] from zone state restore", s.npc_id);
+			continue;
+		}
+
 		auto npc_type = content_db.LoadNPCTypesData(s.npc_id);
 		if (!npc_type) {
 			LogZoneState("Failed to load NPC type data for npc_id [{}]", s.npc_id);
@@ -754,6 +783,11 @@ void Zone::SaveZoneState()
 
 	// npc's that are not in the spawn2 list
 	for (auto &n: entity_list.GetNPCList()) {
+		if (IsFellowshipCampRuntimeNPC(n.second) ||
+			n.second->EntityVariableExists(GuildBanners::RuntimeEntityVariable)) {
+			continue;
+		}
+
 		// everything below here is dynamically spawned
 		bool ignore_npcs =
 				 n.second->GetSpawnGroupId() > 0 ||

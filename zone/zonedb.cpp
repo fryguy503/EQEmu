@@ -35,6 +35,7 @@
 #include "common/repositories/character_disciplines_repository.h"
 #include "common/repositories/character_evolving_items_repository.h"
 #include "common/repositories/character_exp_modifiers_repository.h"
+#include "common/repositories/fellowship_repository.h"
 #include "common/repositories/character_item_recast_repository.h"
 #include "common/repositories/character_languages_repository.h"
 #include "common/repositories/character_leadership_abilities_repository.h"
@@ -567,6 +568,14 @@ bool ZoneDatabase::LoadCharacterData(uint32 character_id, PlayerProfile_Struct* 
 	pp->aapoints_spent           = e.aa_points_spent;
 	pp->expAA                    = e.aa_exp;
 	pp->aapoints                 = e.aa_points;
+	if (RuleB(Fellowship, Enable)) {
+		pp->last_fellowship_join = FellowshipRepository::GetLastJoinTime(*this, e.id);
+	}
+	if (RuleB(Fellowship, Enable) && RuleB(Fellowship, EnableVitality)) {
+		const auto vitality = CharacterDataRepository::GetFellowshipVitality(*this, e.id);
+		pp->fellowship_vitality_normal = vitality.normal;
+		pp->fellowship_vitality_aa = vitality.aa;
+	}
 	pp->groupAutoconsent         = e.group_auto_consent;
 	pp->raidAutoconsent          = e.raid_auto_consent;
 	pp->guildAutoconsent         = e.guild_auto_consent;
@@ -1176,9 +1185,8 @@ bool ZoneDatabase::SaveCharacterData(
 	e.mailkey                 = c->GetMailKeyFull();
 	e.illusion_block          = c->GetIllusionBlock();
 
-	const int replaced = CharacterDataRepository::ReplaceOne(database, e);
-
-	if (!replaced) {
+	// Update the existing row without overwriting the independently managed vitality pools.
+	if (!CharacterDataRepository::UpdateOne(database, e)) {
 		LogError("Failed to save character data for [{}] ID [{}].", c->GetCleanName(), c->CharacterID());
 		return false;
 	}

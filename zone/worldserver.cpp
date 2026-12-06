@@ -36,6 +36,8 @@
 #include "zone/dialogue_window.h"
 #include "zone/dynamic_zone.h"
 #include "zone/entity.h"
+#include "zone/fellowship.h"
+#include "zone/guild_banner_runtime.h"
 #include "zone/guild_mgr.h"
 #include "zone/mob.h"
 #include "zone/petitions.h"
@@ -787,6 +789,28 @@ void WorldServer::HandleMessage(uint16 opcode, const EQ::Net::Packet &p)
 						skp->target
 					).c_str()
 				);
+			}
+		}
+		break;
+	}
+	case ServerOP_GuildBannerUpdate: {
+		if (pack->size == sizeof(ServerGuildBannerUpdate_Struct)) {
+			const auto* update = reinterpret_cast<const ServerGuildBannerUpdate_Struct*>(pack->pBuffer);
+			if (update->actor[sizeof(update->actor) - 1] == '\0') {
+				GuildBanners::OnGuildUpdate(update->guild_id, update->announcement, update->zone_id, update->actor);
+			}
+		}
+		break;
+	}
+	case ServerOP_FellowshipRefresh: {
+		if (pack->size == sizeof(ServerFellowshipRefresh_Struct)) {
+			const auto* refresh = reinterpret_cast<const ServerFellowshipRefresh_Struct*>(pack->pBuffer);
+			if (auto* client = entity_list.GetClientByCharID(refresh->character_id)) {
+				if (refresh->refresh_vitality_only) {
+					FellowshipManager::RefreshClientVitality(client);
+				} else {
+					FellowshipManager::SendFellowshipWindow(client, refresh->previous_fellowship_id);
+				}
 			}
 		}
 		break;

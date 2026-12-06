@@ -420,6 +420,7 @@ set(repositories
     repositories/faction_list_mod_repository.h
     repositories/faction_list_repository.h
     repositories/faction_values_repository.h
+    repositories/fellowship_repository.h
     repositories/fishing_repository.h
     repositories/forage_repository.h
     repositories/friends_repository.h
@@ -594,6 +595,7 @@ set(common_headers
     events/player_events.h
     evolving_items.h
     extprofile.h
+    fellowship.h
     faction.h
     features.h
     file.h
