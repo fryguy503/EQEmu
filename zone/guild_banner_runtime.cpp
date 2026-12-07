@@ -466,17 +466,12 @@ std::vector<CatalogEntry> GetCatalog(Client& client, uint32 category_mask, bool 
 	if (!IsEnabled(client)) {
 		return result;
 	}
-	State state;
-	if (!GuildBannerRepository::Get(database, client.GuildID(), state)) {
-		return result;
-	}
-	const auto active_kit = EffectiveKit(state, Now());
 	for (const auto& type : Catalog()) {
 		if (type.category >= 32 || (category_mask & (1u << type.category)) == 0) {
 			continue;
 		}
 		std::vector<Supply> supplies;
-		const bool available = type.id == active_kit || FindKitSupplies(client, type, supplies);
+		const bool available = type.id == BasicKitID || FindKitSupplies(client, type, supplies);
 		if (available || !owned_only) {
 			result.push_back({type.id, type.name, type.description_id, available});
 		}
@@ -590,18 +585,12 @@ void Plant(Client& client, uint32 kit_id, bool reapply)
 		return;
 	}
 	std::vector<Supply> supplies;
-	if (kit_id != BasicKitID && EffectiveKit(state, now) != kit_id) {
-		if (!FindKitSupplies(client, *type, supplies)) {
-			Warn(client, "You do not have the materials and dyes required for that guild banner.");
-			return;
-		}
-		state.enhancement_kit_id = kit_id;
-		state.enhancement_expires_at = now + std::max(1u, type->duration_seconds);
-	} else if (kit_id == BasicKitID) {
-		state.enhancement_kit_id = InvalidKitID;
-		state.enhancement_expires_at = 0;
+	if (!PrepareKitForPlacement(state, *type, now, [&](const Type& kit) {
+		return FindKitSupplies(client, kit, supplies);
+	})) {
+		Warn(client, "You do not have the materials and dyes required for that guild banner.");
+		return;
 	}
-	state.kit_id = kit_id;
 	state.zone_id = zone->GetZoneID();
 	state.instance_id = zone->GetInstanceID();
 	state.x = position.x;
