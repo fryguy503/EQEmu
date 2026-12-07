@@ -41,6 +41,8 @@
 #include "common/serverinfo.h"
 #include "common/strings.h"
 #include "zone/dynamic_zone.h"
+#include "zone/fellowship.h"
+#include "zone/guild_banner_runtime.h"
 #include "zone/guild_mgr.h"
 #include "zone/map.h"
 #include "zone/mob_movement_manager.h"
@@ -859,6 +861,8 @@ void Zone::Shutdown(bool quiet)
 	if (!is_zone_loaded) {
 		return;
 	}
+
+	GuildBanners::Reset();
 
 	DataBucket::DeleteCachedBuckets(DataBucketLoadType::Zone, zone->GetZoneID(), zone->GetInstanceID());
 	// save and kick all clients
@@ -1695,6 +1699,8 @@ bool Zone::Process() {
 		}
 	}
 
+	FellowshipManager::Process();
+	GuildBanners::Process();
 	mMovementManager->Process();
 
 	return true;

@@ -23,6 +23,7 @@
 #include "zone/bot.h"
 #include "zone/dialogue_window.h"
 #include "zone/dynamic_zone.h"
+#include "zone/fellowship.h"
 #include "zone/guild_mgr.h"
 #include "zone/npc_scale_manager.h"
 #include "zone/petitions.h"
@@ -2286,6 +2287,10 @@ void EntityList::ChannelMessageFromWorld(const char *from, const char *to,
 			}
 			if (client->GetFilter(FilterGuildChat) == FilterHide)
 				continue;
+		} else if (chan_num == ChatChannel_Fellowship) {
+			if (!FellowshipManager::IsClientInFellowship(client, guild_id)) {
+				continue;
+			}
 		} else if (chan_num == ChatChannel_OOC) {
 			if (client->GetFilter(FilterOOC) == FilterHide)
 				continue;

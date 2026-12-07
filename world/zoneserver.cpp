@@ -564,7 +564,9 @@ void ZoneServer::HandleMessage(uint16 opcode, const EQ::Net::Packet &p) {
 						);
 					}
 				}
-				if (scm->guilddbid > 0) {
+				if (scm->chan_num == ChatChannel_Fellowship) {
+					ZSList::Instance()->SendPacket(pack);
+				} else if (scm->guilddbid > 0) {
 					ZSList::Instance()->SendPacketToZonesWithGuild(scm->guilddbid, pack);
 				} else if (scm->chan_num == ChatChannel_GMSAY) {
 					ZSList::Instance()->SendPacketToZonesWithGMs(pack);
@@ -995,6 +997,22 @@ void ZoneServer::HandleMessage(uint16 opcode, const EQ::Net::Packet &p) {
 		case ServerOP_GuildMembersList:
 		{
 			guild_mgr.ProcessZonePacket(pack);
+			break;
+		}
+		case ServerOP_GuildBannerUpdate: {
+			if (pack->size == sizeof(ServerGuildBannerUpdate_Struct)) {
+				ZSList::Instance()->SendPacket(pack);
+			}
+			break;
+		}
+		case ServerOP_FellowshipRefresh: {
+			if (pack->size == sizeof(ServerFellowshipRefresh_Struct)) {
+				const auto* refresh = reinterpret_cast<const ServerFellowshipRefresh_Struct*>(pack->pBuffer);
+				auto* character = ClientList::Instance()->FindCLEByCharacterID(refresh->character_id);
+				if (character && character->Server()) {
+					character->Server()->SendPacket(pack);
+				}
+			}
 			break;
 		}
 		case ServerOP_FlagUpdate: {

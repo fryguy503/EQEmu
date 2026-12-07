@@ -78,6 +78,7 @@ namespace EQ
 #include <set>
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <deque>
 
 #define CLIENT_LD_TIMEOUT 30000 // length of time client stays in zone after LDing
@@ -755,7 +756,7 @@ public:
 	void CalculateStandardAAExp(uint64 &add_aaxp, uint8 conlevel, bool resexp);
 	void CalculateLeadershipExp(uint64 &add_exp, uint8 conlevel);
 	void CalculateExp(uint64 in_add_exp, uint64 &add_exp, uint64 &add_aaxp, uint8 conlevel, bool resexp);
-	void SetEXP(ExpSource exp_source, uint64 set_exp, uint64 set_aaxp, bool resexp = false, NPC* npc = nullptr);
+	void SetEXP(ExpSource exp_source, uint64 set_exp, uint64 set_aaxp, bool resexp = false, NPC* npc = nullptr, bool fellowship_shared_experience = false);
 	void AddLevelBasedExp(ExpSource exp_source, uint8 exp_percentage, uint8 max_level = 0, bool ignore_mods = false);
 	void SetLeadershipEXP(uint64 group_exp, uint64 raid_exp);
 	void AddLeadershipEXP(uint64 group_exp, uint64 raid_exp);
@@ -2225,6 +2226,15 @@ private:
 	bool                                  m_is_idle    = false;
 	bool                                  m_afk_reset  = false; // used to trigger next-tic afk reset
 	std::chrono::steady_clock::time_point m_last_moved = std::chrono::steady_clock::now();
+
+	struct GuildBannerStatusSnapshot {
+		uint32 guild_id;
+		uint64 revision;
+		uint32 kit_id;
+		uint32 planted_kit_id;
+		bool operator==(const GuildBannerStatusSnapshot&) const = default;
+	};
+	std::optional<GuildBannerStatusSnapshot> m_guild_banner_status_sent;
 
 	void BulkSendInventoryItems();
 

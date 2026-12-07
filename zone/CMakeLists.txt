@@ -43,10 +43,13 @@ set(zone_sources
     expedition_request.cpp
     fastmath.cpp
     fearpath.cpp
+    fellowship.cpp
     forage.cpp
     global_loot_manager.cpp
     groups.cpp
     guild.cpp
+    guild_banner_packets.cpp
+    guild_banner_runtime.cpp
     guild_mgr.cpp
     hate_list.cpp
     heal_rotation.cpp
@@ -144,9 +147,15 @@ set(zone_headers
     event_codes.h
     expedition_request.h
     fastmath.h
+    fellowship.h
     forage.h
     global_loot_manager.h
     groups.h
+    camp_placement.h
+    guild_banner_packets.h
+    guild_banner_runtime.h
+    guild_banner_supply.h
+    guild_banner_wire.h
     guild_mgr.h
     hate_list.h
     heal_rotation.h
@@ -379,6 +388,7 @@ set(gm_command_sources
     gm_commands/ban.cpp
     gm_commands/bugs.cpp
     gm_commands/camerashake.cpp
+    gm_commands/campfirebuff.cpp
     gm_commands/castspell.cpp
     gm_commands/chat.cpp
     gm_commands/clearxtargets.cpp
@@ -393,6 +403,7 @@ set(gm_command_sources
     gm_commands/delpetition.cpp
     gm_commands/depop.cpp
     gm_commands/depopzone.cpp
+    gm_commands/destroycampfire.cpp
     gm_commands/devtools.cpp
     gm_commands/disablerecipe.cpp
     gm_commands/disarmtrap.cpp
@@ -505,6 +516,7 @@ set(gm_command_sources
     gm_commands/resetaa.cpp
     gm_commands/resetaa_timer.cpp
     gm_commands/resetdisc_timer.cpp
+    gm_commands/resetitem_timer.cpp
     gm_commands/revoke.cpp
     gm_commands/roambox.cpp
     gm_commands/rules.cpp
@@ -646,6 +658,7 @@ set(gm_command_sources
     gm_commands/unscribespells.cpp
     gm_commands/untraindisc.cpp
     gm_commands/untraindiscs.cpp
+    gm_commands/vitality.cpp
     gm_commands/wc.cpp
     gm_commands/worldshutdown.cpp
     gm_commands/worldwide.cpp

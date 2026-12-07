@@ -11,6 +11,7 @@ set(tests_headers
 	data_verification_test.h
 	fixed_memory_test.h
 	fixed_memory_variable_test.h
+	guild_banner_spawn_protocol_test.h
 	hextoi_32_64_test.h
 	ipc_mutex_test.h
 	memory_mapped_file_test.h
@@ -48,3 +49,7 @@ endif()
 
 set(EXECUTABLE_OUTPUT_PATH ${PROJECT_BINARY_DIR}/bin)
 set_property(TARGET tests PROPERTY FOLDER executables/tests)
+
+add_executable(guild_banner_tests guild_banner_test.cpp)
+target_compile_features(guild_banner_tests PRIVATE cxx_std_20)
+target_include_directories(guild_banner_tests PRIVATE ..)

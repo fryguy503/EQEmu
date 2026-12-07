@@ -20,6 +20,7 @@
 #include "common/database.h"
 #include "common/eq_packet_structs.h"
 #include "common/repositories/guild_bank_repository.h"
+#include "common/repositories/guild_banner_repository.h"
 #include "common/repositories/guild_members_repository.h"
 #include "common/repositories/guild_permissions_repository.h"
 #include "common/repositories/guild_ranks_repository.h"
@@ -296,7 +297,10 @@ bool BaseGuildManager::_StoreGuildDB(uint32 guild_id)
 
 	{
 		GuildsRepository::Guilds out = CreateGuildRepoFromGuildInfo(guild_id, *in);
-		GuildsRepository::DeleteOne(*m_db, guild_id);
+		if (!GuildBannerRepository::DeleteGuild(*m_db, guild_id)) {
+			LogGuilds("Failed to delete guild [{}] from the database", guild_id);
+			return false;
+		}
 		auto result = GuildsRepository::InsertOne(*m_db, out);
 		if (!result.id) {
 			LogGuilds("Error storing guild [{}] details in the database", guild_id);
@@ -593,7 +597,10 @@ bool BaseGuildManager::UpdateDbDeleteGuild(uint32 guild_id, bool local_delete, b
 		}
 
 		GuildTributesRepository::DeleteOne(*m_db, guild_id);
-		GuildsRepository::DeleteOne(*m_db, guild_id);
+		if (!GuildBannerRepository::DeleteGuild(*m_db, guild_id)) {
+			LogGuilds("Failed to delete guild [{}] from the database", guild_id);
+			return false;
+		}
 		GuildRanksRepository::DeleteWhere(*m_db, where_filter);
 		GuildPermissionsRepository::DeleteWhere(*m_db, where_filter);
 		GuildMembersRepository::DeleteWhere(*m_db, where_filter);

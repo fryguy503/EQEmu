@@ -2431,7 +2431,7 @@ namespace RoF2
 		eq->fall_damage            = 0;	// 0 = Fall Damage on, 1 = Fall Damage off
 		eq->unknown895             = 0;
 		eq->can_place_campsite     = 2;
-		eq->can_place_guild_banner = 2;
+		eq->can_place_guild_banner = emu->guild_banner_placement_policy;
 		eq->fishing_related        = -1;	// Set from PoK Example
 		eq->forage_related         = -1;	// Set from PoK Example
 		eq->b_no_levitate          = 0;
@@ -3173,11 +3173,13 @@ namespace RoF2
 		}
 
 		outapp->WriteUInt32(emu->expAA);
-		outapp->WriteUInt32(0);				// Unknown
-		outapp->WriteUInt32(0);				// Unknown
-
-		outapp->WriteUInt32(0);				// Unknown
-		outapp->WriteUInt32(0);				// Krono - itemid 88888 Hard coded in client?
+		outapp->WriteUInt32(emu->last_fellowship_join);
+		outapp->WriteUInt64(emu->fellowship_vitality_normal);
+		outapp->WriteUInt32(
+			emu->fellowship_vitality_aa > 0xFFFFFFFFu ?
+			0xFFFFFFFFu :
+			static_cast<uint32>(emu->fellowship_vitality_aa)
+		);
 
 		outapp->WriteUInt8(emu->groupAutoconsent);
 		outapp->WriteUInt8(emu->raidAutoconsent);
@@ -4603,6 +4605,8 @@ namespace RoF2
 		for (r = 0; r < entrycount; r++, emu++) {
 
 			uint32 PacketSize = 206;
+			const bool is_guild_banner = emu->is_guild_banner && !emu->DestructibleObject;
+			const bool is_interactive = emu->class_ == Class::LDoNTreasure || is_guild_banner;
 
 			PacketSize += strlen(emu->name);
 			PacketSize += strlen(emu->lastName);
@@ -4616,7 +4620,7 @@ namespace RoF2
 			if (strlen(emu->suffix))
 				PacketSize += strlen(emu->suffix) + 1;
 
-			if (emu->DestructibleObject || emu->class_ == Class::LDoNTreasure)
+			if (emu->DestructibleObject || is_interactive)
 			{
 				if (emu->DestructibleObject)
 					PacketSize = PacketSize - 4;	// No bodytype
@@ -4625,6 +4629,10 @@ namespace RoF2
 				PacketSize += strlen(emu->DestructibleModel) + 1;
 				PacketSize += strlen(emu->DestructibleName2) + 1;
 				PacketSize += strlen(emu->DestructibleString) + 1;
+			}
+
+			if (is_guild_banner) {
+				PacketSize += 4 * sizeof(uint32);
 			}
 
 			bool ShowName = emu->show_name;
@@ -4706,7 +4714,7 @@ namespace RoF2
 			// actually part of bitfields
 			uint8 OtherData = 0;
 
-			if (emu->class_ == Class::LDoNTreasure) //LDoN Chest
+			if (is_interactive)
 			{
 				OtherData = OtherData | 0x04;
 			}
@@ -4737,7 +4745,7 @@ namespace RoF2
 			// int DefaultEmitterID
 			VARSTRUCT_ENCODE_TYPE(float, Buffer, 0);	// unknown4
 
-			if (emu->DestructibleObject || emu->class_ == Class::LDoNTreasure)
+			if (emu->DestructibleObject || is_interactive)
 			{
 				VARSTRUCT_ENCODE_STRING(Buffer, emu->DestructibleModel);
 				VARSTRUCT_ENCODE_STRING(Buffer, emu->DestructibleName2);
@@ -4759,7 +4767,7 @@ namespace RoF2
 				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, emu->DestructibleUnk6);
 				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, emu->DestructibleUnk7);
 				VARSTRUCT_ENCODE_TYPE(uint8, Buffer, emu->DestructibleUnk8); // bInteractiveObjectCollidable
-				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, emu->DestructibleUnk9); // IteractiveObjectType
+				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, is_guild_banner ? 4 : emu->DestructibleUnk9); // InteractiveObjectType
 			}
 
 
@@ -4925,6 +4933,12 @@ namespace RoF2
 			// 29 zero bytes follow
 			// PhysicsEffects follow here ... unsure what they are but it's a count followed by a struct like {spellid, casterid, effectid, baseeffect}
 			Buffer += 29;
+			if (is_guild_banner) {
+				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, emu->banner_pattern_background);
+				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, emu->banner_pattern_emblem);
+				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, emu->banner_tint_background | 0xff000000u);
+				VARSTRUCT_ENCODE_TYPE(uint32, Buffer, emu->banner_tint_emblem | 0xff000000u);
+			}
 			if (Buffer != (BufferStart + PacketSize))
 			{
 				LogNetcode("[ERROR] SPAWN ENCODE LOGIC PROBLEM: Buffer pointer is now [{}] from end", Buffer - (BufferStart + PacketSize));
