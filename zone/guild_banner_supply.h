@@ -17,8 +17,10 @@ constexpr bool IsCarriedSupplySlot(int16 slot)
 
 inline bool RequiresKitSupplies(const GuildBanner::State& state, uint32 kit_id, uint32 now)
 {
-	return kit_id != GuildBanner::BasicKitID &&
-		(!state.HasEnhancement(now) || state.enhancement_kit_id != kit_id);
+	// Every enhanced placement costs supplies, even during a running enhancement.
+	(void)state;
+	(void)now;
+	return kit_id != GuildBanner::BasicKitID;
 }
 
 template <typename PlanSupplies>
@@ -32,8 +34,11 @@ bool PrepareKitForPlacement(GuildBanner::State& state, const GuildBanner::Type& 
 	state.kit_id = kit.id;
 	if (requires_supplies) {
 		state.enhancement_kit_id = kit.id;
-		state.enhancement_expires_at = now + std::max(1u, kit.duration_seconds);
-	} else if (kit.id == GuildBanner::BasicKitID) {
+		// Keep the original deadline while the enhancement window is running.
+		if (!state.HasEnhancement(now)) {
+			state.enhancement_expires_at = now + std::max(1u, kit.duration_seconds);
+		}
+	} else {
 		state.enhancement_kit_id = GuildBanner::InvalidKitID;
 		state.enhancement_expires_at = 0;
 	}
