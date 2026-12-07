@@ -619,6 +619,9 @@ void Plant(Client& client, uint32 kit_id, bool reapply)
 	}
 	dirty = true;
 	Publish(state.guild_id, PlantAnnouncement, state.zone_id, client.GetCleanName());
+	// Answer the planter directly: the window's Remove needs a status that names the planted kit, and the
+	// broadcast alone can arrive after the client stops listening for it.
+	SendStatus(client);
 }
 
 void Remove(Client& client)
@@ -635,6 +638,7 @@ void Remove(Client& client)
 	}
 	dirty = true;
 	Publish(state.guild_id, RemoveAnnouncement, state.zone_id, client.GetCleanName());
+	SendStatus(client);
 }
 
 bool Travel(Client* client)
