@@ -466,12 +466,17 @@ std::vector<CatalogEntry> GetCatalog(Client& client, uint32 category_mask, bool 
 	if (!IsEnabled(client)) {
 		return result;
 	}
+	State state;
+	if (!GuildBannerRepository::Get(database, client.GuildID(), state)) {
+		return result;
+	}
+	const auto now = Now();
 	for (const auto& type : Catalog()) {
 		if (type.category >= 32 || (category_mask & (1u << type.category)) == 0) {
 			continue;
 		}
 		std::vector<Supply> supplies;
-		const bool available = type.id == BasicKitID || FindKitSupplies(client, type, supplies);
+		const bool available = !RequiresKitSupplies(state, type.id, now) || FindKitSupplies(client, type, supplies);
 		if (available || !owned_only) {
 			result.push_back({type.id, type.name, type.description_id, available});
 		}
@@ -589,6 +594,7 @@ void Plant(Client& client, uint32 kit_id, bool reapply)
 		return FindKitSupplies(client, kit, supplies);
 	})) {
 		Warn(client, "You do not have the materials and dyes required for that guild banner.");
+		SendStatus(client, true);
 		return;
 	}
 	state.zone_id = zone->GetZoneID();

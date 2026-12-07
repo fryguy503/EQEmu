@@ -90,40 +90,54 @@ void CheckBannerSupplySlots()
 		"Trade, world container, and invalid slots are excluded");
 }
 
-void CheckReplantRequiresKitSupplies()
+void CheckPaidKitReplantWindow()
 {
 	GuildBanner::State state;
 	GuildBanner::Type kit;
 	kit.id = 40300;
 	kit.material_count = 1;
 	kit.dye_count = 1;
-	kit.duration_seconds = 600;
-	uint32 materials = 2;
-	uint32 dyes = 2;
+	kit.duration_seconds = 3600;
+	uint32 materials = 1;
+	uint32 dyes = 1;
 	int planned = 0;
 	const auto plant = [&](uint32 now) {
+		const int previously_planned = planned;
 		if (!GuildBanners::PrepareKitForPlacement(state, kit, now, [&](const GuildBanner::Type& selected) {
 			++planned;
 			return materials >= selected.material_count && dyes >= selected.dye_count;
 		})) {
 			return false;
 		}
-		// Simulate the inventory transaction succeeding after supplies are planned.
-		materials -= kit.material_count;
-		dyes -= kit.dye_count;
+		if (planned != previously_planned) {
+			// Simulate committing the planned inventory deductions with placement.
+			materials -= kit.material_count;
+			dyes -= kit.dye_count;
+		}
 		return true;
 	};
-	Expect(plant(100) && materials == 1 && dyes == 1, "The first enhanced plant requires both components");
-	Expect(state.HasEnhancement(150), "Packing the banner can leave the old kit selected");
-	Expect(plant(150) && materials == 0 && dyes == 0, "Replanting the same unexpired kit requires both components again");
-	Expect(state.enhancement_expires_at == 750, "A paid replant starts a fresh enhancement duration");
-	Expect(!plant(200) && planned == 3 && state.enhancement_expires_at == 750,
-		"An unexpired kit cannot be replanted without supplies");
+	Expect(plant(100) && materials == 0 && dyes == 0 && state.enhancement_expires_at == 3700,
+		"The first enhanced plant consumes both components and starts the timer");
+	state.kit_id = GuildBanner::InvalidKitID;
+	Expect(!GuildBanners::RequiresKitSupplies(state, kit.id, 3699) &&
+		GuildBanners::RequiresKitSupplies(state, kit.id + 1, 3699) &&
+		!GuildBanners::RequiresKitSupplies(state, GuildBanner::BasicKitID, 3699),
+		"The matching paid kit and the basic kit are available without supplies");
+	Expect(plant(3699) && planned == 1 && state.kit_id == kit.id && state.enhancement_expires_at == 3700,
+		"A free replant restores the same kit and retains its original deadline");
+	state.kit_id = GuildBanner::InvalidKitID;
+	Expect(!plant(3700) && planned == 2 && state.kit_id == GuildBanner::InvalidKitID &&
+		state.enhancement_expires_at == 3700,
+		"At expiration the kit requires supplies again and a failed plant leaves the state intact");
+
+	materials = dyes = 1;
+	Expect(plant(3700) && materials == 0 && dyes == 0 && state.enhancement_expires_at == 7300,
+		"Paying for placement after expiry starts a new timer");
 
 	GuildBanner::Type basic;
 	basic.id = GuildBanner::BasicKitID;
-	Expect(GuildBanners::PrepareKitForPlacement(state, basic, 200, [](const GuildBanner::Type&) { return false; }) &&
-		state.kit_id == GuildBanner::BasicKitID && !state.HasEnhancement(200),
+	Expect(GuildBanners::PrepareKitForPlacement(state, basic, 3750, [](const GuildBanner::Type&) { return false; }) &&
+		state.kit_id == GuildBanner::BasicKitID && !state.HasEnhancement(3750),
 		"The basic banner remains free and clears the previous enhancement");
 }
 
@@ -152,7 +166,7 @@ int main()
 	CheckBannerLifetime();
 	CheckBannerPlacement();
 	CheckBannerSupplySlots();
-	CheckReplantRequiresKitSupplies();
+	CheckPaidKitReplantWindow();
 	CheckBannerPackets();
 	CheckBannerCatalog();
 }

@@ -15,17 +15,28 @@ constexpr bool IsCarriedSupplySlot(int16 slot)
 		(slot >= EQ::invbag::GENERAL_BAGS_BEGIN && slot <= EQ::invbag::GENERAL_BAGS_END);
 }
 
+inline bool RequiresKitSupplies(const GuildBanner::State& state, uint32 kit_id, uint32 now)
+{
+	return kit_id != GuildBanner::BasicKitID &&
+		(!state.HasEnhancement(now) || state.enhancement_kit_id != kit_id);
+}
+
 template <typename PlanSupplies>
 bool PrepareKitForPlacement(GuildBanner::State& state, const GuildBanner::Type& kit, uint32 now, PlanSupplies plan_supplies)
 {
-	const bool basic = kit.id == GuildBanner::BasicKitID;
-	if (!basic && !plan_supplies(kit)) {
+	const bool requires_supplies = RequiresKitSupplies(state, kit.id, now);
+	if (requires_supplies && !plan_supplies(kit)) {
 		return false;
 	}
 
 	state.kit_id = kit.id;
-	state.enhancement_kit_id = basic ? GuildBanner::InvalidKitID : kit.id;
-	state.enhancement_expires_at = basic ? 0 : now + std::max(1u, kit.duration_seconds);
+	if (requires_supplies) {
+		state.enhancement_kit_id = kit.id;
+		state.enhancement_expires_at = now + std::max(1u, kit.duration_seconds);
+	} else if (kit.id == GuildBanner::BasicKitID) {
+		state.enhancement_kit_id = GuildBanner::InvalidKitID;
+		state.enhancement_expires_at = 0;
+	}
 	return true;
 }
 
